@@ -87,42 +87,6 @@ RidePool/
 
 ---
 
-## Setup
-
-### Prerequisites
-- Xcode 15 or later
-- An Apple Developer account (for running on a physical device)
-- A Firebase project
-
-### Firebase Configuration
-
-1. Go to the [Firebase Console](https://console.firebase.google.com) and create a new project (or open an existing one).
-2. Add an **iOS app** using your bundle identifier (e.g. `com.yourname.RidePool`).
-3. Download the `GoogleService-Info.plist` file and add it to the `RidePool/RidePool/` folder in Xcode. Make sure it is named exactly `GoogleService-Info.plist`.
-4. In the Firebase Console, enable **Authentication → Sign-in method → Email/Password**.
-5. In the Firebase Console, create a **Firestore Database** in production or test mode.
-
-### Firestore Security Rules (recommended starting point)
-
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{uid} {
-      allow read, write: if request.auth.uid == uid;
-    }
-  }
-}
-```
-
-### Running the App
-
-1. Clone the repository.
-2. Open `RidePool.xcodeproj` in Xcode.
-3. Select your target device or simulator.
-4. Press **⌘R** to build and run.
-
----
 
 ## Email Domain Policy
 
@@ -143,12 +107,6 @@ Any other domain will be shown the access-denied message and prevented from crea
 | Accepting a ride request | +10 credits |
 
 Credits can be redeemed in the Rewards Shop for merchandise and gift cards.
-
----
-
-## Contributing
-
-This project is a school carpooling platform built with SwiftUI. Pull requests and issue reports are welcome. Please keep contributions focused on improving safety, accessibility, or the core carpooling experience.
 
 ---
 
