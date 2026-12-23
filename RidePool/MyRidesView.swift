@@ -12,7 +12,7 @@ struct MyRidesView: View {
                 VStack(spacing: 24) {
                     drivingSection
                     ridingSection
-                    pastRidesSection
+                    if !state.pastRides.isEmpty { pastRidesSection }
                     Spacer(minLength: 80)
                 }
                 .padding(.horizontal, 20)
@@ -74,7 +74,7 @@ struct MyRidesView: View {
             } else {
                 VStack(spacing: 10) {
                     ForEach(state.myOutgoingRequests, id: \.request.id) { item in
-                        RequestRow(request: item.request, offer: item.offer, event: item.event)
+                        RequestRow(request: item.request, event: item.event)
                     }
                 }
             }
@@ -90,9 +90,9 @@ struct MyRidesView: View {
                 .foregroundColor(Color(.label))
 
             VStack(spacing: 0) {
-                ForEach(Array(PastRide.sample.enumerated()), id: \.element.id) { index, ride in
+                ForEach(Array(state.pastRides.enumerated()), id: \.element.id) { index, ride in
                     PastRideRow(ride: ride)
-                    if index < PastRide.sample.count - 1 {
+                    if index < state.pastRides.count - 1 {
                         Divider().padding(.leading, 72)
                     }
                 }
@@ -112,7 +112,7 @@ private struct DriveRow: View {
     @EnvironmentObject var state: AppState
 
     private var pendingCount: Int {
-        state.rideRequests.filter { $0.offerId == offer.id && $0.status == .pending }.count
+        state.received.filter { $0.offerId == offer.id && $0.status == .pending }.count
     }
 
     var body: some View {
@@ -167,7 +167,6 @@ private struct DriveRow: View {
 
 private struct RequestRow: View {
     let request: RideRequest
-    let offer: RideOffer
     let event: RPEvent
     @EnvironmentObject var state: AppState
 
@@ -187,7 +186,7 @@ private struct RequestRow: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(Color(.label))
                     .lineLimit(1)
-                Text("Driver: \(state.user(for: offer.driverId)?.name ?? "Unknown")")
+                Text("Driver: \(state.driverName(offerId: request.offerId))")
                     .font(.system(size: 12))
                     .foregroundColor(Color(.secondaryLabel))
             }
@@ -216,14 +215,14 @@ private struct PastRideRow: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(ride.eventName)
+                Text(ride.event.name)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(Color(.label))
                     .lineLimit(1)
                 HStack(spacing: 4) {
                     Text(ride.role)
                     Text("·")
-                    Text(formattedDate)
+                    Text(ride.event.formattedDate)
                 }
                 .font(.system(size: 12))
                 .foregroundColor(Color(.secondaryLabel))
@@ -237,11 +236,6 @@ private struct PastRideRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-    }
-
-    private var formattedDate: String {
-        let f = DateFormatter(); f.dateStyle = .medium
-        return f.string(from: ride.date)
     }
 }
 

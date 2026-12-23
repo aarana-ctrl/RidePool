@@ -37,7 +37,7 @@ struct ShopView: View {
             titleVisibility: .visible
         ) {
             if let item = confirmItem {
-                Button("Redeem \(item.emoji) \(item.name)") { _ = state.redeem(item: item) }
+                Button("Redeem \(item.emoji) \(item.name)") { state.redeem(item: item) }
                 Button("Cancel", role: .cancel) {}
             }
         }

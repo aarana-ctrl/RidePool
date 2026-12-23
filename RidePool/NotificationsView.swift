@@ -5,10 +5,7 @@ import SwiftUI
 struct NotificationsView: View {
     @EnvironmentObject var state: AppState
 
-    private var incoming: [RideRequest] {
-        let ids = state.rideOffers.filter { $0.driverId == state.currentUser.id }.map(\.id)
-        return state.rideRequests.filter { ids.contains($0.offerId) }
-    }
+    private var incoming: [RideRequest] { state.received.sorted { $0.timestamp > $1.timestamp } }
 
     private var pending: [RideRequest] { incoming.filter { $0.status == .pending } }
     private var earlier: [RideRequest] { incoming.filter { $0.status != .pending } }
@@ -41,7 +38,7 @@ struct NotificationsView: View {
                         if !state.myOutgoingRequests.isEmpty {
                             notifSection(title: "My Requests") {
                                 ForEach(state.myOutgoingRequests, id: \.request.id) { item in
-                                    OutgoingRow(request: item.request, offer: item.offer, event: item.event)
+                                    OutgoingRow(request: item.request, event: item.event)
                                 }
                             }
                         }
@@ -73,18 +70,15 @@ private struct IncomingRequestRow: View {
     let request: RideRequest
     @EnvironmentObject var state: AppState
 
-    private var fromUser: RPUser? { state.user(for: request.fromUserId) }
-    private var event: RPEvent?   { state.event(for: request.eventId) }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                if let u = fromUser { RPAvatar(user: u, size: 40) }
+                RPAvatar(name: request.fromUserName, uid: request.fromUserUid)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(fromUser?.name ?? "Someone")
+                    Text(request.fromUserName)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(Color(.label))
-                    Text("wants a ride to \(event?.name ?? "an event")")
+                    Text("wants a ride to \(state.eventName(request.eventId))")
                         .font(.system(size: 13))
                         .foregroundColor(Color(.secondaryLabel))
                 }
@@ -94,16 +88,10 @@ private struct IncomingRequestRow: View {
                     .foregroundColor(Color(.tertiaryLabel))
             }
 
-            if let addr = fromUser?.address, !addr.isEmpty {
-                Label(addr, systemImage: "mappin")
-                    .font(.system(size: 12))
-                    .foregroundColor(Color(.secondaryLabel))
-            }
-
             if request.status == .pending {
                 HStack(spacing: 10) {
                     Button {
-                        withAnimation { state.respond(to: request.id, accept: true) }
+                        withAnimation { state.respond(to: request, accept: true) }
                     } label: {
                         Text("Accept")
                             .font(.system(size: 14, weight: .semibold))
@@ -114,7 +102,7 @@ private struct IncomingRequestRow: View {
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
                     Button {
-                        withAnimation { state.respond(to: request.id, accept: false) }
+                        withAnimation { state.respond(to: request, accept: false) }
                     } label: {
                         Text("Decline")
                             .font(.system(size: 14, weight: .semibold))
@@ -137,7 +125,6 @@ private struct IncomingRequestRow: View {
 
 private struct OutgoingRow: View {
     let request: RideRequest
-    let offer: RideOffer
     let event: RPEvent
     @EnvironmentObject var state: AppState
 
@@ -156,7 +143,7 @@ private struct OutgoingRow: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(Color(.label))
                     .lineLimit(1)
-                Text("Driver: \(state.user(for: offer.driverId)?.name ?? "Unknown")")
+                Text("Driver: \(state.driverName(offerId: request.offerId))")
                     .font(.system(size: 12))
                     .foregroundColor(Color(.secondaryLabel))
             }

@@ -7,6 +7,7 @@ struct EventDetailView: View {
     let event: RPEvent
     @EnvironmentObject var state: AppState
     @State private var showDriverForm = false
+    @State private var confirmRemove = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -59,10 +60,6 @@ struct EventDetailView: View {
             infoRow(icon: "calendar",           text: event.formattedDate,      isFirst: true)
             Divider().padding(.leading, 56)
             infoRow(icon: "mappin.and.ellipse", text: event.location,           isFirst: false)
-            if let org = state.user(for: event.organizerId) {
-                Divider().padding(.leading, 56)
-                infoRow(icon: "person.circle",  text: "Hosted by \(org.name)", isFirst: false)
-            }
             if !event.description.isEmpty {
                 Divider().padding(.leading, 56)
                 HStack(alignment: .top, spacing: 16) {
@@ -126,13 +123,19 @@ struct EventDetailView: View {
                         Text("You're offering a ride")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(.rpEmerald)
-                        Text("\(myOffer.seatsAvailable) seats available")
+                        Text(myOffer.seatsAvailable == 1 ? "1 seat available" : "\(myOffer.seatsAvailable) seats available")
                             .font(.system(size: 13))
                             .foregroundColor(Color(.secondaryLabel))
                     }
                     Spacer()
+                    Button("Remove", role: .destructive) { confirmRemove = true }
+                        .font(.system(size: 13, weight: .semibold))
                 }
                 .rpCard(padding: 14)
+                .confirmationDialog("Remove your offer? Anyone riding with you will be declined.",
+                                    isPresented: $confirmRemove, titleVisibility: .visible) {
+                    Button("Remove Offer", role: .destructive) { state.removeMyOffer(for: event.id) }
+                }
             } else if showDriverForm {
                 DriverRegistrationForm(eventId: event.id) { showDriverForm = false }
             } else {
@@ -150,7 +153,7 @@ struct EventDetailView: View {
                             Text("Offer a Ride")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(Color(.label))
-                            Text("Earn 20 credits")
+                            Text("Earn 10 credits per rider")
                                 .font(.system(size: 12))
                                 .foregroundColor(Color(.secondaryLabel))
                         }
@@ -170,14 +173,15 @@ struct EventDetailView: View {
 
     private var availableRides: some View {
         let offers = state.availableOffers(for: event.id)
+        let isDriving = state.myOffer(for: event.id) != nil
         return VStack(alignment: .leading, spacing: 12) {
             Text("Available Rides")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(Color(.label))
 
             if offers.isEmpty {
-                EmptyStateView(emoji: "🚗", title: "No rides posted yet",
-                               subtitle: "Be the first to offer a ride!")
+                EmptyStateView(emoji: "🚗", title: isDriving ? "No other rides yet" : "No rides posted yet",
+                               subtitle: isDriving ? "You're the only driver so far." : "Be the first to offer a ride!")
                     .background(Color.rpSurface)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .cardShadow()
@@ -199,7 +203,7 @@ struct EventDetailView: View {
 // MARK: - Driver Registration Form
 
 private struct DriverRegistrationForm: View {
-    let eventId: Int
+    let eventId: String
     let onDismiss: () -> Void
     @EnvironmentObject var state: AppState
     @State private var seats = 3
@@ -275,11 +279,6 @@ private struct DriverRegistrationForm: View {
         }
         .rpCard(padding: 18)
     }
-}
-
-extension RPEvent: Hashable {
-    static func == (lhs: RPEvent, rhs: RPEvent) -> Bool { lhs.id == rhs.id }
-    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 #Preview {

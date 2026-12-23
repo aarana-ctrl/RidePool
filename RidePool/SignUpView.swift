@@ -171,7 +171,7 @@ struct SignUpView: View {
                 Text("Your Role")
                     .font(.system(size: 30, weight: .bold))
                     .foregroundColor(Color(.label))
-                Text("This determines what you can do on the platform.")
+                Text("Everyone starts as a student. Staff and rep access is approved by an admin.")
                     .font(.system(size: 15))
                     .foregroundColor(Color(.secondaryLabel))
             }
@@ -278,7 +278,7 @@ struct SignUpView: View {
                     .font(.system(size: 14))
                     .foregroundColor(focus == field ? Color.rpPrimary : Color(.tertiaryLabel))
                     .frame(width: 18)
-                TextField(placeholder, text: text)
+                TextField("", text: text, prompt: Text(verbatim: placeholder))
                     .keyboardType(kb)
                     .textInputAutocapitalization(autocap)
                     .autocorrectionDisabled()

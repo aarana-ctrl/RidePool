@@ -8,6 +8,7 @@ struct LoginView: View {
     @State private var email     = ""
     @State private var password  = ""
     @State private var showSignUp = false
+    @State private var showResetSent = false
     @FocusState private var focused: Field?
 
     enum Field { case email, password }
@@ -37,6 +38,11 @@ struct LoginView: View {
             }
         }
         .animation(.spring(response: 0.35), value: auth.errorMessage)
+        .alert("Check your email", isPresented: $showResetSent) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("If an account exists for that address, a reset link is on its way.")
+        }
     }
 
     private func errorBanner(_ message: String) -> some View {
@@ -102,7 +108,7 @@ struct LoginView: View {
         VStack(spacing: 16) {
             // Email
             inputField(label: "School Email", icon: "envelope", field: .email) {
-                TextField("you@school.edu", text: $email)
+                TextField("", text: $email, prompt: Text(verbatim: "you@school.edu"))
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -119,7 +125,7 @@ struct LoginView: View {
 
             HStack {
                 Spacer()
-                Button("Forgot password?") {}
+                Button("Forgot password?") { Task { await resetPassword() } }
                     .font(.system(size: 13))
                     .foregroundColor(Color(.secondaryLabel))
             }
@@ -152,19 +158,32 @@ struct LoginView: View {
             }
             .padding(.vertical, 2)
 
+            // Google Sign-In
+            Button { Task { await auth.signInWithGoogle() } } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "g.circle.fill")
+                        .font(.system(size: 18))
+                    Text("Sign in with Google")
+                        .font(.system(size: 15, weight: .semibold))
+                }
+                .foregroundColor(Color(.label))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Color.rpSurface)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Color(.separator), lineWidth: 1)
+                )
+            }
+
             // Create account
             Button { showSignUp = true } label: {
                 Text("Create an Account")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Color(.label))
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(Color(.secondaryLabel))
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color.rpSurface)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(Color(.separator), lineWidth: 1)
-                    )
+                    .padding(.vertical, 12)
             }
 
             Spacer().frame(height: 20)
@@ -210,6 +229,17 @@ struct LoginView: View {
 
     private var formIsValid: Bool {
         !email.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
+    }
+
+    private func resetPassword() async {
+        let address = email.trimmingCharacters(in: .whitespaces)
+        guard !address.isEmpty else {
+            auth.errorMessage = "Enter your school email first, then tap Forgot password."
+            focused = .email
+            return
+        }
+        focused = nil
+        showResetSent = await auth.resetPassword(email: address)
     }
 
     private func signIn() async {

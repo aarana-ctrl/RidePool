@@ -1,1 +1,51 @@
+# ── Firebase ─────────────────────────────────────────────────────────────
+GoogleService-Info.plist
 GoogleService-info
+
+# ── Xcode build artifacts ─────────────────────────────────────────────────
+build/
+DerivedData/
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
+*.xccheckout
+*.moved-aside
+*.xcuserstate
+*.xcscmblueprint
+
+# ── Xcode derived data logs ───────────────────────────────────────────────
+.derived-data-log-*
+
+# ── Swift Package Manager ─────────────────────────────────────────────────
+.build/
+.swiftpm/
+Packages/
+*.resolved
+
+# ── CocoaPods ─────────────────────────────────────────────────────────────
+Pods/
+Podfile.lock
+
+# ── macOS ─────────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# ── OS lock files ─────────────────────────────────────────────────────────
+*.lock
+
+# ── Sensitive / local ─────────────────────────────────────────────────────
+*.env
+secrets.xcconfig
+
+# ── Web app (separate repo: RidePool-Web) ─────────────────────────────────
+web/

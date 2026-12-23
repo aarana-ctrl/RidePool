@@ -4,8 +4,12 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var state = AppState()
+    @StateObject private var state: AppState
     @State private var selectedTab: Tab = .home
+
+    init(state: @autoclosure @escaping () -> AppState) {
+        _state = StateObject(wrappedValue: state())
+    }
 
     enum Tab: Int, CaseIterable { case home, rides, create, inbox, profile }
 
@@ -151,4 +155,4 @@ private struct RPTabItemCreate: View {
     }
 }
 
-#Preview { ContentView() }
+#Preview { ContentView(state: AppState()) }

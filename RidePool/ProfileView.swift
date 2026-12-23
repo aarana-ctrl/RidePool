@@ -160,15 +160,17 @@ struct ProfileView: View {
         .cardShadow()
     }
 
-    private var statRows: [(emoji: String, label: String, value: String)] { [
-        ("🚗", "Rides Given",     "12"),
-        ("📍", "Rides Received",  "8"),
-        ("📅", "Events Attended", "15"),
-        ("⭐", "Rating",          "4.9"),
-    ]}
+    private var statRows: [(emoji: String, label: String, value: String)] {
+        let past = state.pastRides
+        return [
+            ("🚗", "Rides Given",    "\(past.filter { $0.role == "Driver" }.count)"),
+            ("📍", "Rides Received", "\(past.filter { $0.role == "Passenger" }.count)"),
+            ("🎓", "Role",           state.currentUser.roleSummary),
+        ]
+    }
 
     private var eventsTab: some View {
-        let mine = state.events.filter { $0.organizerId == state.currentUser.id }
+        let mine = state.events.filter { $0.organizerUid == state.currentUser.uid }
         return Group {
             if mine.isEmpty {
                 EmptyStateView(emoji: "📅", title: "No events yet",
@@ -235,7 +237,8 @@ struct ProfileView: View {
         SettingItem(icon: "person.crop.circle",                      label: "Edit Profile"),
         SettingItem(icon: "bell",                                    label: "Notifications"),
         SettingItem(icon: "questionmark.circle",                     label: "Help & Support"),
-        SettingItem(icon: "rectangle.portrait.and.arrow.right",      label: "Sign Out", danger: true),
+        SettingItem(icon: "rectangle.portrait.and.arrow.right",      label: "Sign Out", danger: true,
+                    action: { AuthService.shared.signOut() }),
     ]}
 }
 

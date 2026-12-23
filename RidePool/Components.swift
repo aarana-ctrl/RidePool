@@ -6,13 +6,25 @@ import SwiftUI
 // MARK: - Avatar
 
 struct RPAvatar: View {
-    let user: RPUser
+    let name: String
+    let uid: String
     var size: CGFloat = 40
+
+    private static let palette: [Color] = [
+        Color(red: 0.44, green: 0.60, blue: 0.80),
+        Color(red: 0.54, green: 0.50, blue: 0.80),
+        Color(red: 0.78, green: 0.45, blue: 0.52),
+        Color(red: 0.36, green: 0.67, blue: 0.52),
+        Color(red: 0.80, green: 0.54, blue: 0.42),
+    ]
+    // Not hashValue: that changes on every launch.
+    private var color: Color { Self.palette[uid.utf8.reduce(0) { $0 + Int($1) } % Self.palette.count] }
+    private var initials: String { name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined() }
 
     var body: some View {
         ZStack {
-            Circle().fill(user.avatarColor)
-            Text(user.initials)
+            Circle().fill(color)
+            Text(initials)
                 .font(.system(size: size * 0.36, weight: .bold))
                 .foregroundColor(.white)
         }
@@ -20,20 +32,8 @@ struct RPAvatar: View {
     }
 }
 
-struct RPAvatarById: View {
-    let userId: Int
-    var size: CGFloat = 40
-    @EnvironmentObject var state: AppState
-
-    var body: some View {
-        if let user = state.user(for: userId) {
-            RPAvatar(user: user, size: size)
-        } else {
-            Circle()
-                .fill(Color(.systemFill))
-                .frame(width: size, height: size)
-        }
-    }
+extension RPAvatar {
+    init(user: RPUser, size: CGFloat = 40) { self.init(name: user.name, uid: user.uid, size: size) }
 }
 
 // MARK: - Tag Badge
@@ -167,15 +167,14 @@ struct DriverOfferCard: View {
     let offer: RideOffer
     var onRequest: () -> Void
     var alreadyRequested: Bool
-    @EnvironmentObject var state: AppState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             // Driver info
             HStack(spacing: 12) {
-                RPAvatarById(userId: offer.driverId, size: 42)
+                RPAvatar(name: offer.driverName, uid: offer.driverUid, size: 42)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(state.user(for: offer.driverId)?.name ?? "Driver")
+                    Text(offer.driverName)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(Color(.label))
                     Text("\(offer.seatsAvailable) of \(offer.totalSeats) seats available")

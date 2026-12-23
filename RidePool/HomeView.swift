@@ -95,7 +95,7 @@ struct HomeView: View {
             }
 
             // Show the next 4 events
-            let preview = Array(state.events.prefix(4))
+            let preview = Array(state.upcomingEvents.prefix(4))
             VStack(spacing: 0) {
                 ForEach(Array(preview.enumerated()), id: \.element.id) { index, event in
                     NavigationLink(value: event) {

@@ -13,7 +13,7 @@ struct SearchView: View {
     private let allTags = ["All", "Dance", "Social", "Cultural", "Food", "Tech", "Club", "Sports", "Arts", "Exhibition", "Academic"]
 
     private var filteredEvents: [RPEvent] {
-        state.events.filter { event in
+        state.upcomingEvents.filter { event in
             let matchesQuery = searchText.isEmpty
                 || event.name.localizedCaseInsensitiveContains(searchText)
                 || event.description.localizedCaseInsensitiveContains(searchText)

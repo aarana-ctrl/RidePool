@@ -58,7 +58,7 @@ struct CreateEventView: View {
                 Text("Posting Not Available")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundColor(Color(.label))
-                Text("Only staff members and student reps\ncan post events on RidePool.")
+                Text("Only approved staff and student reps\ncan post events on RidePool.")
                     .font(.system(size: 15))
                     .foregroundColor(Color(.secondaryLabel))
                     .multilineTextAlignment(.center)
@@ -71,7 +71,7 @@ struct CreateEventView: View {
                 HStack(spacing: 8) {
                     Image(systemName: state.currentUser.role.icon)
                         .font(.system(size: 14))
-                    Text(state.currentUser.role.displayName)
+                    Text(state.currentUser.roleSummary)
                         .font(.system(size: 14, weight: .semibold))
                 }
                 .foregroundColor(.rpPrimary)
@@ -291,12 +291,11 @@ struct CreateEventView: View {
         }
 
         let newEvent = RPEvent(
-            id: (state.events.map(\.id).max() ?? 0) + 1,
             name: name.trimmingCharacters(in: .whitespaces),
             date: eventDate,
             description: description.trimmingCharacters(in: .whitespaces),
             location: location.trimmingCharacters(in: .whitespaces),
-            organizerId: state.currentUser.id,
+            organizerUid: state.currentUser.uid,
             tags: Array(selectedTags),
             colorTheme: selectedTheme,
             isFeatured: false

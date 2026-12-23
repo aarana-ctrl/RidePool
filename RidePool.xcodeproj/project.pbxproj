@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		258FBD1C2F7AF4A10032FF2D /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 258FBD1B2F7AF4A10032FF2D /* FirebaseAuth */; };
 		258FBD1E2F7AF4A10032FF2D /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 258FBD1D2F7AF4A10032FF2D /* FirebaseFirestore */; };
+		258FBD212F7AF4A10032FF2D /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 258FBD202F7AF4A10032FF2D /* GoogleSignIn */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,6 +60,7 @@
 			files = (
 				258FBD1C2F7AF4A10032FF2D /* FirebaseAuth in Frameworks */,
 				258FBD1E2F7AF4A10032FF2D /* FirebaseFirestore in Frameworks */,
+				258FBD212F7AF4A10032FF2D /* GoogleSignIn in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -121,6 +123,7 @@
 			packageProductDependencies = (
 				258FBD1B2F7AF4A10032FF2D /* FirebaseAuth */,
 				258FBD1D2F7AF4A10032FF2D /* FirebaseFirestore */,
+				258FBD202F7AF4A10032FF2D /* GoogleSignIn */,
 			);
 			productName = RidePool;
 			productReference = 250EB1392F75F8AE00830CC2 /* RidePool.app */;
@@ -206,6 +209,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				258FBD1A2F7AF4A10032FF2D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				258FBD1F2F7AF4A10032FF2D /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 250EB13A2F75F8AE00830CC2 /* Products */;
@@ -410,6 +414,7 @@
 				DEVELOPMENT_TEAM = 552HB24MCR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "RidePool-Info.plist";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -421,7 +426,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = DAAR.RidePool;
+				PRODUCT_BUNDLE_IDENTIFIER = com.DAAR.RidePool;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -443,6 +448,7 @@
 				DEVELOPMENT_TEAM = 552HB24MCR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "RidePool-Info.plist";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -454,7 +460,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = DAAR.RidePool;
+				PRODUCT_BUNDLE_IDENTIFIER = com.DAAR.RidePool;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -596,6 +602,14 @@
 				minimumVersion = 12.11.0;
 			};
 		};
+		258FBD1F2F7AF4A10032FF2D /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/GoogleSignIn-iOS";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 10.0.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -608,6 +622,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 258FBD1A2F7AF4A10032FF2D /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseFirestore;
+		};
+		258FBD202F7AF4A10032FF2D /* GoogleSignIn */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 258FBD1F2F7AF4A10032FF2D /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignIn;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
