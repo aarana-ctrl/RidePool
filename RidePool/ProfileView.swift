@@ -1,245 +1,109 @@
 // ProfileView.swift – RidePool
-// Clean profile on seamless background.
 
 import SwiftUI
 
 struct ProfileView: View {
-    @EnvironmentObject var state: AppState
-    @State private var selectedTab: ProfileTab = .overview
+    @EnvironmentObject private var state: AppState
+    @State private var isEditing = false
 
-    enum ProfileTab: String, CaseIterable {
-        case overview = "Overview"
-        case events   = "Events"
-        case settings = "Settings"
+    var body: some View {
+        let user = state.currentUser
+        let past = state.pastTrips
+        let posted = state.events.filter { $0.organizerUid == user.uid && $0.isUpcoming }
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 16) {
+                        PersonBadge(name: user.name, isYou: true, size: 74)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(user.name).font(.title2.weight(.bold))
+                            Text(verbatim: user.email).font(.subheadline).foregroundStyle(Color.rpInk3)
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(.init())
+                }
+                if user.isAwaitingApproval {
+                    Section {
+                        Text("You asked to post events as a \(user.requestedRole.displayName.lowercased()). Someone at your school still needs to approve it.")
+                    }
+                }
+                Section {
+                    LabeledContent("School", value: user.school)
+                    LabeledContent("Year", value: user.year.isEmpty ? "Not set" : user.year)
+                    LabeledContent("Role", value: user.role.displayName)
+                    Button("Edit details") { isEditing = true }.foregroundStyle(Color.rpYou).fontWeight(.semibold)
+                }
+                Section {
+                    LabeledContent("People you've driven") {
+                        Text(past.filter { $0.request == nil }.reduce(0) { $0 + state.riders(of: $1.offer?.id ?? "").count }, format: .number)
+                    }
+                    LabeledContent("Rides you've taken") { Text(past.count { $0.request != nil }, format: .number) }
+                }
+                Section {
+                    CarView(seats: Seat.row([], total: 4), driverIsYou: true, paint: CarPaint.index(for: user.uid))
+                        .padding(18).background { BayFloor() }
+                        .listRowInsets(.init())
+                } footer: { Text("This is your car when you drive. Riders see it on the event page.") }
+                if !posted.isEmpty {
+                    Section("Events you posted") {
+                        ForEach(posted) { event in NavigationLink(value: event) { EventLine(event: event, title: event.name, detail: event.when) } }
+                    }
+                }
+                Section { Button("Sign out", role: .destructive) { AuthService.shared.signOut() }.foregroundStyle(Color.rpBad).fontWeight(.semibold) }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.rpGround)
+            .navigationTitle("You")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: RPEvent.self) { EventDetailView(event: $0) }
+            .sheet(isPresented: $isEditing) { EditProfileSheet(user: user) }
+        }
     }
+}
+
+private struct EditProfileSheet: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var school: String
+    @State private var year: String
+
+    init(user: RPUser) {
+        _name = State(initialValue: user.name)
+        _school = State(initialValue: user.school)
+        _year = State(initialValue: user.year)
+    }
+
+    private var cleanName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var cleanSchool: String { school.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         NavigationStack {
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 20) {
-                    avatarCard
-                    creditsCard
-                    tabPicker
-                    tabContent
-                    Spacer(minLength: 90)
+            Form {
+                Section("Name") { TextField("Name", text: $name).textContentType(.name) }
+                Section("School") {
+                    TextField("School", text: $school)
+                    YearPicker(year: $year)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 24)
             }
-            .background(Color.rpBackground.ignoresSafeArea())
-            .navigationTitle("Profile")
+            .scrollContentBackground(.hidden)
+            .background(Color.rpGround)
+            .navigationTitle("Edit details")
             .navigationBarTitleDisplayMode(.inline)
-        }
-    }
-
-    // MARK: - Avatar card (white island)
-
-    private var avatarCard: some View {
-        HStack(spacing: 16) {
-            RPAvatar(user: state.currentUser, size: 60)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(state.currentUser.name)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(Color(.label))
-                Text("\(state.currentUser.school)")
-                    .font(.system(size: 13))
-                    .foregroundColor(Color(.secondaryLabel))
-                Text(state.currentUser.year)
-                    .font(.system(size: 12))
-                    .foregroundColor(Color(.tertiaryLabel))
-            }
-            Spacer()
-        }
-        .rpCard()
-    }
-
-    // MARK: - Credits card
-
-    private var creditsCard: some View {
-        HStack(spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.rpPrimaryTint)
-                    .frame(width: 46, height: 46)
-                Image(systemName: "star.fill")
-                    .font(.system(size: 20))
-                    .foregroundColor(.rpPrimary)
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text("\(state.currentUser.credits) credits")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(Color(.label))
-                Text("Earn more by giving rides")
-                    .font(.system(size: 12))
-                    .foregroundColor(Color(.secondaryLabel))
-            }
-            Spacer()
-            NavigationLink { ShopView() } label: {
-                Text("Redeem")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.rpPrimary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Color.rpPrimaryTint)
-                    .clipShape(Capsule())
-            }
-        }
-        .rpCard()
-    }
-
-    // MARK: - Tab picker
-
-    private var tabPicker: some View {
-        HStack(spacing: 0) {
-            ForEach(ProfileTab.allCases, id: \.rawValue) { tab in
-                Button {
-                    withAnimation(.spring(response: 0.25)) { selectedTab = tab }
-                } label: {
-                    Text(tab.rawValue)
-                        .font(.system(size: 13, weight: selectedTab == tab ? .semibold : .regular))
-                        .foregroundColor(selectedTab == tab ? .rpPrimary : Color(.secondaryLabel))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(
-                            Group {
-                                if selectedTab == tab {
-                                    RoundedRectangle(cornerRadius: 9)
-                                        .fill(Color.rpSurface)
-                                        .subtleShadow()
-                                }
-                            }
-                        )
-                }
-            }
-        }
-        .padding(4)
-        .background(Color(.systemFill))
-        .clipShape(RoundedRectangle(cornerRadius: 13))
-    }
-
-    // MARK: - Tab content
-
-    @ViewBuilder
-    private var tabContent: some View {
-        switch selectedTab {
-        case .overview:  overviewTab
-        case .events:    eventsTab
-        case .settings:  settingsTab
-        }
-    }
-
-    private var overviewTab: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(statRows.enumerated()), id: \.element.label) { index, row in
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(Color.rpPrimaryTint)
-                            .frame(width: 34, height: 34)
-                        Text(row.emoji)
-                            .font(.system(size: 16))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        state.updateProfile(name: String(cleanName.prefix(80)), school: String(cleanSchool.prefix(120)), year: year)
+                        dismiss()
                     }
-                    Text(row.label)
-                        .font(.system(size: 15))
-                        .foregroundColor(Color(.label))
-                    Spacer()
-                    Text(row.value)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.rpPrimary)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-
-                if index < statRows.count - 1 {
-                    Divider().padding(.leading, 62)
+                    .disabled(cleanName.isEmpty || cleanSchool.isEmpty)
                 }
             }
         }
-        .background(Color.rpSurface)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .cardShadow()
+        .presentationDetents([.medium, .large])
     }
-
-    private var statRows: [(emoji: String, label: String, value: String)] {
-        let past = state.pastRides
-        return [
-            ("🚗", "Rides Given",    "\(past.filter { $0.role == "Driver" }.count)"),
-            ("📍", "Rides Received", "\(past.filter { $0.role == "Passenger" }.count)"),
-            ("🎓", "Role",           state.currentUser.roleSummary),
-        ]
-    }
-
-    private var eventsTab: some View {
-        let mine = state.events.filter { $0.organizerUid == state.currentUser.uid }
-        return Group {
-            if mine.isEmpty {
-                EmptyStateView(emoji: "📅", title: "No events yet",
-                               subtitle: "Events you post will appear here.")
-                    .background(Color.rpSurface)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .cardShadow()
-            } else {
-                VStack(spacing: 10) {
-                    ForEach(mine) { event in
-                        NavigationLink { EventDetailView(event: event) } label: {
-                            EventListRow(event: event)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-    }
-
-    private var settingsTab: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(settingItems.enumerated()), id: \.element.label) { index, item in
-                Button(action: item.action) {
-                    HStack(spacing: 12) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(item.danger
-                                    ? Color.rpRose.opacity(0.10)
-                                    : Color.rpPrimaryTint)
-                                .frame(width: 34, height: 34)
-                            Image(systemName: item.icon)
-                                .font(.system(size: 14))
-                                .foregroundColor(item.danger ? .rpRose : .rpPrimary)
-                        }
-                        Text(item.label)
-                            .font(.system(size: 15))
-                            .foregroundColor(item.danger ? .rpRose : Color(.label))
-                        Spacer()
-                        if !item.danger {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11))
-                                .foregroundColor(Color(.quaternaryLabel))
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
-                }
-
-                if index < settingItems.count - 1 {
-                    Divider().padding(.leading, 62)
-                }
-            }
-        }
-        .background(Color.rpSurface)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .cardShadow()
-    }
-
-    private struct SettingItem {
-        let icon: String; let label: String; var danger = false; var action: () -> Void = {}
-    }
-    private var settingItems: [SettingItem] { [
-        SettingItem(icon: "person.crop.circle",                      label: "Edit Profile"),
-        SettingItem(icon: "bell",                                    label: "Notifications"),
-        SettingItem(icon: "questionmark.circle",                     label: "Help & Support"),
-        SettingItem(icon: "rectangle.portrait.and.arrow.right",      label: "Sign Out", danger: true,
-                    action: { AuthService.shared.signOut() }),
-    ]}
 }
 
 #Preview { ProfileView().environmentObject(AppState()) }

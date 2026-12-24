@@ -1,43 +1,38 @@
 // LoginView.swift – RidePool
-// Clean black-and-white login — matches brand identity.
 
 import SwiftUI
 
 struct LoginView: View {
-    @EnvironmentObject var auth: AuthService
-    @State private var email     = ""
-    @State private var password  = ""
+    @EnvironmentObject private var auth: AuthService
+    @State private var email = ""
+    @State private var password = ""
     @State private var showSignUp = false
     @State private var showResetSent = false
+    @State private var isPastPicture = false
     @FocusState private var focused: Field?
 
     enum Field { case email, password }
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                Color.rpBackground.ignoresSafeArea()
-
-                ScrollView {
-                    VStack(spacing: 0) {
-                        logoSection
-                        formSection
-                    }
+            ScrollView {
+                VStack(spacing: 0) {
+                    LotView()
+                    form.padding(.horizontal, 24).padding(.bottom, 30)
                 }
-                .scrollDismissesKeyboard(.interactively)
             }
-            .navigationDestination(isPresented: $showSignUp) {
-                SignUpView()
+            .ignoresSafeArea(edges: .top)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 320 } action: { isPastPicture = $1 }
+            .overlay(alignment: .top) {   // keeps the form from running under the clock
+                Color.rpGround.frame(height: 0).background(Color.rpGround, ignoresSafeAreaEdges: .top)
+                    .opacity(isPastPicture ? 1 : 0).animation(.easeOut(duration: 0.2), value: isPastPicture)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color.rpGround)
+            .foregroundStyle(Color.rpInk)
+            .navigationDestination(isPresented: $showSignUp) { SignUpView() }
         }
-        // Error banner
-        .overlay(alignment: .top) {
-            if let msg = auth.errorMessage {
-                errorBanner(msg)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(.spring(response: 0.35), value: auth.errorMessage)
+        .tint(.rpYou)
         .alert("Check your email", isPresented: $showResetSent) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -45,185 +40,60 @@ struct LoginView: View {
         }
     }
 
-    private func errorBanner(_ message: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundColor(.white)
-            Text(message)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(.white)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(
-            message == AuthService.accessDeniedMessage
-                ? Color.rpRose
-                : Color(red: 0.15, green: 0.15, blue: 0.18)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 20)
-        .padding(.top, 60)
-    }
-
-    // MARK: - Logo mark
-
-    private var logoSection: some View {
-        VStack(spacing: 14) {
-            Spacer().frame(height: 80)
-
-            // Brand icon mark — black rounded square + white car silhouette
-            ZStack {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color.rpPrimary)
-                    .frame(width: 80, height: 80)
-                    .cardShadow()
-
-                // Car silhouette — even-odd fill punches the windshield
-                // and headlights through cleanly, no background matching needed.
-                CarLogoMark(size: 54)
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 9) {
+                CarLogoMark(size: 27, color: .rpYou)
+                Text("RidePool").font(.title3.weight(.bold))
             }
+            Text("Get a seat to the next thing at school").font(.largeTitle.weight(.bold)).tracking(-0.8)
 
-            Spacer().frame(height: 10)
-
-            // Wordmark
-            Text("RidePool")
-                .font(.system(size: 34, weight: .bold, design: .default))
-                .foregroundColor(Color(.label))
-                .kerning(-0.5)
-
-            Text("School carpooling, made simple.")
-                .font(.system(size: 14))
-                .foregroundColor(Color(.secondaryLabel))
-                .multilineTextAlignment(.center)
-
-            Spacer().frame(height: 44)
-        }
-        .padding(.horizontal, 32)
-    }
-
-    // MARK: - Form card
-
-    private var formSection: some View {
-        VStack(spacing: 16) {
-            // Email
-            inputField(label: "School Email", icon: "envelope", field: .email) {
-                TextField("", text: $email, prompt: Text(verbatim: "you@school.edu"))
+            LabeledField(label: "School email", isFocused: focused == .email) {
+                TextField("", text: $email)
                     .keyboardType(.emailAddress)
+                    .textContentType(.username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($focused, equals: .email)
-                    .foregroundColor(Color(.label))
+                    .submitLabel(.next)
+                    .onSubmit { focused = .password }
+                    .accessibilityLabel("School email")
             }
-
-            // Password
-            inputField(label: "Password", icon: "lock", field: .password) {
-                SecureField("••••••••", text: $password)
+            LabeledField(label: "Password", isFocused: focused == .password) {
+                SecureField("", text: $password)
+                    .textContentType(.password)
                     .focused($focused, equals: .password)
-                    .foregroundColor(Color(.label))
+                    .submitLabel(.go)
+                    .onSubmit { if formIsValid { Task { await signIn() } } }
+                    .accessibilityLabel("Password")
             }
+            ErrorNote(message: auth.errorMessage)
 
-            HStack {
-                Spacer()
-                Button("Forgot password?") { Task { await resetPassword() } }
-                    .font(.system(size: 13))
-                    .foregroundColor(Color(.secondaryLabel))
-            }
-
-            Spacer().frame(height: 4)
-
-            // Sign in button
             Button { Task { await signIn() } } label: {
-                ZStack {
-                    if auth.isLoading {
-                        ProgressView().progressViewStyle(.circular).tint(.white)
-                    } else {
-                        Text("Sign In")
-                            .font(.system(size: 16, weight: .semibold))
-                    }
-                }
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(formIsValid ? Color.rpPrimary : Color.rpPrimary.opacity(0.3))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                if auth.isLoading { ProgressView().tint(.rpGround) } else { Text("Sign in") }
             }
+            .buttonStyle(.rp(wide: true))
             .disabled(!formIsValid || auth.isLoading)
 
-            // Divider
-            HStack {
-                Rectangle().fill(Color(.separator)).frame(height: 0.5)
-                Text("or").font(.system(size: 12)).foregroundColor(Color(.tertiaryLabel)).padding(.horizontal, 10)
-                Rectangle().fill(Color(.separator)).frame(height: 0.5)
-            }
-            .padding(.vertical, 2)
-
-            // Google Sign-In
             Button { Task { await auth.signInWithGoogle() } } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "g.circle.fill")
-                        .font(.system(size: 18))
-                    Text("Sign in with Google")
-                        .font(.system(size: 15, weight: .semibold))
+                    Image("GoogleG").resizable().frame(width: 18, height: 18)
+                    Text("Continue with Google")
                 }
-                .foregroundColor(Color(.label))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(Color.rpSurface)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color(.separator), lineWidth: 1)
-                )
             }
+            .buttonStyle(.rp(.line, wide: true))
+            .disabled(auth.isLoading)
 
-            // Create account
-            Button { showSignUp = true } label: {
-                Text("Create an Account")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(Color(.secondaryLabel))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+            HStack {
+                Button("Forgot your password?") { Task { await resetPassword() } }
+                Spacer()
+                Button("Create an account") { auth.errorMessage = nil; showSignUp = true }
             }
+            .font(.subheadline.weight(.semibold))
 
-            Spacer().frame(height: 20)
-
-            Text("By signing in you agree to the RidePool\nTerms of Service and Privacy Policy.")
-                .font(.system(size: 11))
-                .foregroundColor(Color(.quaternaryLabel))
-                .multilineTextAlignment(.center)
-
-            Spacer().frame(height: 40)
-        }
-        .padding(24)
-        .background(Color.rpSurface)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .cardShadow()
-        .padding(.horizontal, 20)
-        .padding(.bottom, 30)
-    }
-
-    private func inputField<F: View>(label: String, icon: String, field: Field, @ViewBuilder content: () -> F) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(Color(.secondaryLabel))
-
-            HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.system(size: 15))
-                    .foregroundColor(focused == field ? Color.rpPrimary : Color(.tertiaryLabel))
-                    .frame(width: 20)
-                content()
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 13)
-            .background(Color.rpBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(focused == field ? Color.rpPrimary.opacity(0.4) : Color.clear, lineWidth: 1.5)
-            )
+            #if DEBUG
+            TestAccountsView()
+            #endif
         }
     }
 
@@ -234,7 +104,7 @@ struct LoginView: View {
     private func resetPassword() async {
         let address = email.trimmingCharacters(in: .whitespaces)
         guard !address.isEmpty else {
-            auth.errorMessage = "Enter your school email first, then tap Forgot password."
+            auth.errorMessage = "Enter your school email first, then tap \"Forgot your password?\" again."
             focused = .email
             return
         }
@@ -248,6 +118,79 @@ struct LoginView: View {
                           password: password)
     }
 }
+
+/// The school lot at dusk. The headlights catch, then the scene comes up.
+private struct LotView: View {
+    @State private var isLit = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        KeyframeAnimator(initialValue: reduceMotion ? 0.0 : -0.85, trigger: isLit) { brightness in
+            Color.black
+                .overlay { Image("Lot").resizable().scaledToFill() }
+                .brightness(brightness)
+                .scaleEffect(1 - brightness * 0.06)
+        } keyframes: { _ in
+            if reduceMotion {
+                LinearKeyframe(0, duration: 0.01)
+            } else {
+                LinearKeyframe(-0.25, duration: 0.14)
+                LinearKeyframe(-0.75, duration: 0.10)
+                LinearKeyframe(-0.20, duration: 0.14)
+                CubicKeyframe(0, duration: 1.3)
+            }
+        }
+        .frame(height: 400)
+        .clipped()
+        .overlay(alignment: .bottom) {
+            LinearGradient(colors: [.clear, .rpGround], startPoint: .top, endPoint: .bottom).frame(height: 150)
+        }
+        .accessibilityHidden(true)
+        .onAppear { isLit = true }
+    }
+}
+
+#if DEBUG
+/// Local testing only: with -useEmulator, sign in as any of the demo people from
+/// web/dev/accounts.json with one tap.
+private struct TestAccountsView: View {
+    private struct Demo: Decodable {
+        struct Account: Decodable { let name, email, about: String }
+        let password: String
+        let accounts: [Account]
+    }
+    @EnvironmentObject private var auth: AuthService
+    @State private var demo: Demo?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let demo {
+                Text("Test accounts").font(.subheadline.weight(.semibold)).padding(.bottom, 8)
+                ForEach(demo.accounts, id: \.email) { account in
+                    Hairline()
+                    Button { Task { await auth.signIn(email: account.email, password: demo.password) } } label: {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(account.name).font(.subheadline.weight(.semibold))
+                            Text(account.about).font(.subheadline).foregroundStyle(Color.rpInk3)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 9)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .task {
+            guard ProcessInfo.processInfo.arguments.contains("-useEmulator"),
+                  let (data, _) = try? await URLSession.shared.data(from: URL(string: "http://localhost:5173/dev/accounts.json")!)
+            else { return }
+            demo = try? JSONDecoder().decode(Demo.self, from: data)
+        }
+    }
+}
+#endif
 
 // MARK: - Car Logo Mark
 //

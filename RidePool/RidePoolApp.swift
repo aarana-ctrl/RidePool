@@ -18,6 +18,7 @@ struct RidePoolApp: App {
         // (ports from web/firebase.json) instead of the live project.
         if ProcessInfo.processInfo.arguments.contains("-useEmulator") {
             Auth.auth().useEmulator(withHost: "localhost", port: 9099)
+            try? Auth.auth().signOut()   // the test accounts are recreated with each demo
             let settings = Firestore.firestore().settings
             settings.host = "127.0.0.1:8085"
             settings.isSSLEnabled = false
@@ -46,7 +47,7 @@ struct RidePoolApp: App {
             }
             .animation(.easeInOut(duration: 0.25), value: auth.isSignedIn)
             .animation(.easeInOut(duration: 0.25), value: auth.needsOnboarding)
-            .preferredColorScheme(.light)
+            .preferredColorScheme(.dark)
             // Required for Google Sign-In callback
             .onOpenURL { url in
                 GIDSignIn.sharedInstance.handle(url)

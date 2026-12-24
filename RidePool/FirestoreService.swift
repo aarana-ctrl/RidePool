@@ -102,6 +102,10 @@ final class FirestoreService {
         ])
     }
 
+    func updateDetails(uid: String, name: String, school: String, year: String) async throws {
+        try await db.collection(Collection.users).document(uid).updateData(["name": name, "school": school, "year": year])
+    }
+
     // MARK: - Events and offers
 
     func addEvent(_ event: RPEvent) async throws {
@@ -194,7 +198,7 @@ final class FirestoreService {
         try await Self.transaction { db, tx in
             let userRef = db.collection(Collection.users).document(uid)
             let credits = try tx.getDocument(userRef).data()?["credits"] as? Int ?? 0
-            guard credits >= cost else { throw UserFacingError(message: "Not enough credits 😔") }
+            guard credits >= cost else { throw UserFacingError(message: "You don't have enough credits for that.") }
 
             let redemption = db.collection(Collection.redemptions).document()
             tx.setData([

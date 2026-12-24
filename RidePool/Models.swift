@@ -16,24 +16,16 @@ enum UserRole: String, Codable, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .student:    return "Student"
-        case .staff:      return "Staff / Faculty"
-        case .studentRep: return "Student Rep / Club Organizer"
+        case .staff:      return "Staff or faculty"
+        case .studentRep: return "Student rep or club organizer"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .student:    return "Attend events and request rides"
-        case .staff:      return "Post events and oversee the platform"
-        case .studentRep: return "Post events on behalf of your club"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .student:    return "graduationcap"
-        case .staff:      return "person.badge.key"
-        case .studentRep: return "star.circle"
+        case .student:    return "Go to events, ask for rides, offer rides"
+        case .staff:      return "Post events for the school"
+        case .studentRep: return "Post events for your club"
         }
     }
 
@@ -55,12 +47,8 @@ struct RPUser: Identifiable, Equatable {
     var id: String { uid }
     var firstName: String { name.components(separatedBy: " ").first ?? name }
 
-    /// "Student", or e.g. "Student (Staff / Faculty pending approval)".
-    var roleSummary: String {
-        role == .student && requestedRole != .student
-            ? "\(role.displayName) (\(requestedRole.displayName) pending approval)"
-            : role.displayName
-    }
+    /// Asked to post events, but nobody has approved it yet.
+    var isAwaitingApproval: Bool { role == .student && requestedRole != .student }
 
     static let sample: [RPUser] = [
         RPUser(uid: "sample-1", name: "Rana Ahmed", email: "rana@school.edu", credits: 120,
@@ -70,44 +58,39 @@ struct RPUser: Identifiable, Equatable {
 
 // MARK: - Event Color Theme
 
-enum EventColorTheme: String, CaseIterable, Identifiable {
-    case warm, cool, hero, green
-    var id: String { rawValue }
+/// Still stored with each event because firestore.rules requires it. The picture
+/// now comes from EventArt.
+enum EventColorTheme: String { case warm, cool, hero, green }
 
-    var matteColor: Color {
-        switch self {
-        case .warm:  return Color(red: 0.80, green: 0.54, blue: 0.42)
-        case .cool:  return Color(red: 0.44, green: 0.60, blue: 0.80)
-        case .hero:  return Color(red: 0.54, green: 0.50, blue: 0.80)
-        case .green: return Color(red: 0.36, green: 0.67, blue: 0.52)
-        }
-    }
+// MARK: - Event pictures
 
-    var gradient: LinearGradient {
-        switch self {
-        case .warm:
-            return LinearGradient(colors: [Color(red:0.82,green:0.56,blue:0.44), Color(red:0.74,green:0.44,blue:0.38)],
-                                  startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .cool:
-            return LinearGradient(colors: [Color(red:0.48,green:0.63,blue:0.82), Color(red:0.38,green:0.52,blue:0.78)],
-                                  startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .hero:
-            return LinearGradient(colors: [Color(red:0.56,green:0.52,blue:0.82), Color(red:0.46,green:0.40,blue:0.78)],
-                                  startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .green:
-            return LinearGradient(colors: [Color(red:0.38,green:0.70,blue:0.54), Color(red:0.28,green:0.58,blue:0.44)],
-                                  startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-    }
+/// Chosen from the event's name first, then its kind. Keep in sync with
+/// ART_BY_NAME and ART_BY_KIND in web/art.js.
+enum EventArt {
+    private static let byName: [(words: String, art: [String])] = [
+        ("swim|pool|water polo|diving", ["Swim"]),
+        ("\\bski|snow|sled", ["Snow"]),
+        ("basketball|volleyball|hoops|gym", ["Court"]),
+        ("bonfire|beach|camp(fire|ing|out)", ["Bonfire"]),
+        ("food bank|toy drive|clothing drive|donat|volunteer", ["Boxes"]),
+    ]
+    private static let byKind: [String: [String]] = [
+        "Sports": ["Track"], "Exhibition": ["Gallery"], "Dance": ["Disco"], "Cultural": ["Lanterns"], "Arts": ["Stage", "Stage2"],
+        "Food": ["Donuts"], "Tech": ["Circuit", "Circuit2"], "Academic": ["Books", "Books2"], "Social": ["Bulbs"], "Club": ["Bulbs"],
+    ]
 
-    var label: String {
-        switch self {
-        case .warm:  return "Warm"
-        case .cool:  return "Cool"
-        case .hero:  return "Indigo"
-        case .green: return "Green"
-        }
+    static func asset(name: String, tags: [String]) -> String {
+        let named = byName.first { name.range(of: $0.words, options: [.regularExpression, .caseInsensitive]) != nil }?.art
+        let kinds = tags.filter { byKind[$0] != nil }
+        let kind = kinds.first { $0 != "Club" && $0 != "Social" } ?? kinds.first
+        let choices = named ?? kind.flatMap { byKind[$0] } ?? ["Road"]
+        return "Art" + choices[Int(name.stableHash % UInt32(choices.count))]
     }
+}
+
+extension String {
+    /// The same number for the same text on every device, and on the web (hash() in art.js).
+    var stableHash: UInt32 { utf16.reduce(UInt32(7)) { $0 &* 31 &+ UInt32($1) } }
 }
 
 // MARK: - Event
@@ -123,10 +106,24 @@ struct RPEvent: Identifiable, Hashable {
     var colorTheme: EventColorTheme
     var isFeatured: Bool
 
-    var formattedDate: String {
-        let f = DateFormatter(); f.dateFormat = "MMM d, yyyy"
-        return f.string(from: date)
+    /// Stays listed for a few hours after it starts, for the ride home.
+    var isUpcoming: Bool { date > Date().addingTimeInterval(-3 * 3600) }
+
+    var art: String { EventArt.asset(name: name, tags: tags) }
+
+    var time: String { date.formatted(date: .omitted, time: .shortened) }
+    var when: String { Self.when(date) }
+
+    /// "Tonight at 7:00 PM", "Tomorrow at 5:30 PM", "Saturday, December 26 at 8:00 PM"
+    static func when(_ date: Date) -> String {
+        let calendar = Calendar.current
+        let day = calendar.isDateInToday(date) ? (calendar.component(.hour, from: date) >= 17 ? "Tonight" : "Today")
+            : calendar.isDateInTomorrow(date) ? "Tomorrow"
+            : date.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        return "\(day) at \(date.formatted(date: .omitted, time: .shortened))"
     }
+
+    static let allTags = ["Dance", "Social", "Cultural", "Food", "Tech", "Club", "Sports", "Arts", "Exhibition", "Academic"]
 
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
     static func == (l: RPEvent, r: RPEvent) -> Bool { l.id == r.id }
@@ -168,38 +165,29 @@ struct RideRequest: Identifiable {
 
     var timeAgo: String {
         let secs = Date().timeIntervalSince(timestamp)
-        if secs < 60   { return "Just now" }
-        if secs < 3600 { return "\(Int(secs/60))m ago" }
-        if secs < 86400 { return "\(Int(secs/3600))h ago" }
-        return "\(Int(secs/86400))d ago"
+        if secs < 60 { return "just now" }
+        if secs < 3600 { return "\(Int(secs / 60)) min ago" }
+        if secs < 86400 { return "\(Int(secs / 3600).counted("hour")) ago" }
+        if secs < 7 * 86400 { return "\(Int(secs / 86400).counted("day")) ago" }
+        return timestamp.formatted(date: .abbreviated, time: .omitted)
     }
 }
 
 // MARK: - Shop Item
 
 // Prices are also enforced in web/firestore.rules (redemptions). Keep both in sync.
+// The picture for each item is the "Reward<id>" asset.
 struct ShopItem: Identifiable {
     let id: Int
-    var name: String
-    var creditsRequired: Int
-    var emoji: String
-    var category: String
+    let name: String
+    let creditsRequired: Int
 
     static let catalog: [ShopItem] = [
-        ShopItem(id:1, name:"School Hoodie",  creditsRequired:150, emoji:"👕", category:"Apparel"),
-        ShopItem(id:2, name:"Water Bottle",   creditsRequired:75,  emoji:"🫙", category:"Accessories"),
-        ShopItem(id:3, name:"Sticker Pack",   creditsRequired:30,  emoji:"⭐", category:"Fun"),
-        ShopItem(id:4, name:"$10 Gift Card",  creditsRequired:200, emoji:"🎁", category:"Gift Cards"),
-        ShopItem(id:5, name:"Backpack",       creditsRequired:300, emoji:"🎒", category:"Accessories"),
-        ShopItem(id:6, name:"Phone Stand",    creditsRequired:50,  emoji:"📱", category:"Tech"),
+        ShopItem(id: 3, name: "Sticker pack",  creditsRequired: 30),
+        ShopItem(id: 6, name: "Phone stand",   creditsRequired: 50),
+        ShopItem(id: 2, name: "Water bottle",  creditsRequired: 75),
+        ShopItem(id: 1, name: "School hoodie", creditsRequired: 150),
+        ShopItem(id: 4, name: "$10 gift card", creditsRequired: 200),
+        ShopItem(id: 5, name: "Backpack",      creditsRequired: 300),
     ]
-}
-
-// MARK: - Past Ride
-
-struct PastRide: Identifiable {
-    let id: String
-    var event: RPEvent
-    var role: String
-    var creditsEarned: Int
 }

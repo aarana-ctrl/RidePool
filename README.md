@@ -19,23 +19,23 @@ During sign-up, every user picks one of three roles:
 | Role | Can post events? | Description |
 |---|---|---|
 | **Student** | No | Browse events, request and offer rides |
-| **Staff / Faculty** | Yes | Post and manage school events |
-| **Student Rep / Club Organizer** | Yes | Post events on behalf of clubs or organizations |
+| **Staff / Faculty** | After approval | Post and manage school events |
+| **Student Rep / Club Organizer** | After approval | Post events on behalf of clubs or organizations |
 
 ### Home Feed
-- Browse upcoming school events in a clean card layout
-- See event name, date, location, and colour-coded category tags
+- Browse upcoming school events, each with its own artwork chosen from the event's name and kind
+- Your next ride sits at the top, with a picture of who is in which seat
 - Quick-tap any event to view full details
 
 ### Event Details & Rides
 - View the full event description and date
-- See all available ride offers from other users
+- See every car that is going, with its open and taken seats drawn in
 - Request a seat in someone's car with one tap
 - Register yourself as a driver and set the number of available seats and a note for riders
 
-### Notifications
+### Inbox
 - Receive ride requests when another user wants a seat in your car
-- Accept or decline requests directly from the notifications tab
+- Accept or decline requests directly from the Inbox tab
 - Accepting a request awards you credits
 
 ### My Rides
@@ -56,8 +56,8 @@ During sign-up, every user picks one of three roles:
 
 | Layer | Technology |
 |---|---|
-| UI | SwiftUI (iOS 17+) |
-| Auth | Firebase Authentication (email/password) |
+| UI | SwiftUI (iOS 26.4+) |
+| Auth | Firebase Authentication (email/password, Google) |
 | Database | Cloud Firestore |
 | Architecture | `@EnvironmentObject` / `ObservableObject` state management |
 
@@ -71,17 +71,20 @@ RidePool/
 ├── AuthService.swift       # Firebase Auth + Firestore wrapper, email validation
 ├── AppState.swift          # Global state (events, offers, requests, credits)
 ├── Models.swift            # Data models: RPUser, RPEvent, RideOffer, RideRequest, ShopItem
-├── DesignSystem.swift      # Colours, typography, and reusable view modifiers
-├── Components.swift        # Shared UI components (cards, avatars, badges)
+├── DesignSystem.swift      # Colours, buttons, toast, and shared text styles
+├── Components.swift        # Shared UI components (event cards, pictures, fields)
+├── CarView.swift           # The car picture with a person or empty seat in each place
+├── MatchingService.swift   # Puts the best ride offers first
 ├── ContentView.swift       # Root tab bar
 ├── HomeView.swift          # Upcoming events feed
 ├── EventDetailView.swift   # Event info + ride offers
 ├── CreateEventView.swift   # Post a new event (staff/rep only)
-├── NotificationsView.swift # Incoming ride requests
+├── InboxView.swift         # Ride requests to answer, and updates on yours
 ├── MyRidesView.swift       # Your drives and ride requests
 ├── ShopView.swift          # Credits rewards shop
 ├── ProfileView.swift       # User profile and sign-out
 ├── LoginView.swift         # Sign-in screen
+├── OnboardingView.swift    # School, year and role after signing in with Google
 └── SignUpView.swift        # Registration flow with role picker
 ```
 

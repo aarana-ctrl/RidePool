@@ -9,72 +9,18 @@
 
 import Foundation
 
-struct MatchScore {
-    let offer: RideOffer
-    let score: Int
-    let reason: String
-}
-
 enum MatchingService {
-
-    // MARK: - Rank Offers
-
-    /// Returns offers sorted best-first. Excludes offers from `excludingUid`, and
-    /// full cars unless the user already has a request in them (`requested`).
-    static func rank(
-        offers: [RideOffer],
-        for eventId: String,
-        excludingUid: String,
-        requested: Set<String> = []
-    ) -> [MatchScore] {
+    /// Other people's offers, best first.
+    static func rank(offers: [RideOffer], for eventId: String, excludingUid: String) -> [RideOffer] {
         offers
-            .filter { $0.eventId == eventId
-                   && $0.driverUid != excludingUid
-                   && ($0.seatsAvailable > 0 || requested.contains($0.id)) }
-            .map { score($0) }
-            .sorted { ($1.score, $0.offer.id) < ($0.score, $1.offer.id) }
+            .filter { $0.eventId == eventId && $0.driverUid != excludingUid }
+            .sorted { (score($1), $0.id) < (score($0), $1.id) }
     }
 
-    // MARK: - Scoring
-
-    private static func score(_ offer: RideOffer) -> MatchScore {
-        var points = 0
-        var reasons: [String] = []
-
-        // Seats available (0–40 pts)
-        let seatScore = min(offer.seatsAvailable, 4) * 10
-        points += seatScore
-        if offer.seatsAvailable >= 3 { reasons.append("plenty of room") }
-
-        // Share of seats still free (0–30 pts)
+    private static func score(_ offer: RideOffer) -> Int {
         let free = Double(offer.seatsAvailable) / Double(max(offer.totalSeats, 1))
-        if free > 0.75 {
-            points += 10
-        } else if free > 0.25 {
-            points += 30
-            reasons.append("great fit")
-        } else {
-            points += 15
-        }
-
-        // Has a meaningful note (0–20 pts)
-        if offer.notes.count > 10 {
-            points += 20
-            reasons.append("driver left a note")
-        }
-
-        let summary = reasons.isEmpty ? "Available" : reasons.capitalizingFirstLetter().joined(separator: " · ")
-        return MatchScore(offer: offer, score: points, reason: summary)
-    }
-}
-
-// MARK: - Helpers
-
-private extension Array where Element == String {
-    func capitalizingFirstLetter() -> [String] {
-        map { s in
-            guard let first = s.first else { return s }
-            return first.uppercased() + s.dropFirst()
-        }
+        return min(offer.seatsAvailable, 4) * 10
+            + (free > 0.75 ? 10 : free > 0.25 ? 30 : 15)
+            + (offer.notes.count > 10 ? 20 : 0)
     }
 }

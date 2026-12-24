@@ -1,169 +1,124 @@
 // DesignSystem.swift – RidePool
-// Brand: black + white. Clean, minimal, no heavy color accents.
+// The ride out, after dark. Same colours as web/styles.css.
+// The pictures carry the colour; everything around them stays neutral.
+// School-bus yellow (rpYou) marks the person using the app and the one action
+// that gets them a seat.
 
 import SwiftUI
 
-// MARK: - Brand Colors
-
 extension Color {
-    /// Brand black — primary actions, active states, labels
-    static let rpPrimary     = Color(red: 0.08, green: 0.08, blue: 0.10)
-    /// Sage green — success / earning (semantic, not brand)
-    static let rpEmerald     = Color(red: 0.22, green: 0.58, blue: 0.43)
-    /// Muted red — danger / alerts (semantic)
-    static let rpRose        = Color(red: 0.78, green: 0.24, blue: 0.34)
-    /// App background — near-white off-white
-    static let rpBackground  = Color(red: 0.965, green: 0.963, blue: 0.968)
-    /// Surface — pure white cards
-    static let rpSurface     = Color.white
-    /// Subtle tint used behind icons / pills — neutral light gray
-    static let rpPrimaryTint = Color(red: 0.08, green: 0.08, blue: 0.10).opacity(0.07)
-    /// Medium gray for secondary elements
-    static let rpGray        = Color(red: 0.55, green: 0.55, blue: 0.57)
-}
-
-// MARK: - Matte Event Colors
-// Soft, desaturated — used for event icon squares only.
-
-extension Color {
-    static let rpTerracotta  = Color(red: 0.80, green: 0.54, blue: 0.42)
-    static let rpSlateBlue   = Color(red: 0.44, green: 0.60, blue: 0.80)
-    static let rpDustyViolet = Color(red: 0.54, green: 0.50, blue: 0.80)
-    static let rpSage        = Color(red: 0.36, green: 0.67, blue: 0.52)
-    static let rpGoldMatte   = Color(red: 0.78, green: 0.63, blue: 0.38)
-    static let rpRoseMatte   = Color(red: 0.78, green: 0.45, blue: 0.52)
-}
-
-// MARK: - Shadow helpers
-
-extension View {
-    /// Standard floating card shadow
-    func cardShadow() -> some View {
-        self.shadow(color: Color.black.opacity(0.07), radius: 16, x: 0, y: 5)
+    init(hex: UInt32) {
+        self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
-    func subtleShadow() -> some View {
-        self.shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
-    }
+
+    static let rpInk     = Color(hex: 0xF5F5F3)
+    static let rpInk2    = Color(hex: 0xC3C5CC)   // supporting text
+    static let rpInk3    = Color(hex: 0x989BA6)   // quiet text
+    static let rpGround  = Color(hex: 0x0D0E10)
+    static let rpSurface = Color(hex: 0x17181C)
+    static let rpRaised  = Color(hex: 0x23252B)
+    static let rpLine    = Color(hex: 0x2B2D34)
+    static let rpBorder  = Color(hex: 0x6C707B)
+    static let rpYou     = Color(hex: 0xFFC01E)
+    static let rpYouInk  = Color(hex: 0x1A1300)
+    static let rpBad     = Color(hex: 0xFF8276)
 }
 
-// MARK: - Card modifier
-
-extension View {
-    func rpCard(padding: CGFloat = 16, radius: CGFloat = 18) -> some View {
-        self
-            .padding(padding)
-            .background(Color.rpSurface)
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .cardShadow()
-    }
-}
-
-// MARK: - Button Styles
+// MARK: - Buttons
 
 struct RPButtonStyle: ButtonStyle {
-    var isFullWidth: Bool = false
+    /// `seat` is only for getting or giving a seat.
+    enum Kind { case main, seat, line }
+    var kind = Kind.main
+    var isWide = false
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundColor(.white)
-            .padding(.vertical, 14)
-            .padding(.horizontal, 20)
-            .frame(maxWidth: isFullWidth ? .infinity : nil)
-            .background(Color.rpPrimary)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .font(.body.weight(.semibold))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 22)
+            .frame(maxWidth: isWide ? .infinity : nil, minHeight: 48)
+            .background(fill, in: .capsule)
+            .contentShape(.capsule)
+            .opacity(isEnabled ? 1 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.2), value: configuration.isPressed)
+            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+    }
+
+    private var ink: Color { switch kind { case .main: .rpGround; case .seat: .rpYouInk; case .line: .rpInk } }
+    private var fill: Color { switch kind { case .main: .rpInk; case .seat: .rpYou; case .line: .rpRaised } }
+}
+
+extension ButtonStyle where Self == RPButtonStyle {
+    static func rp(_ kind: RPButtonStyle.Kind = .main, wide: Bool = false) -> RPButtonStyle {
+        RPButtonStyle(kind: kind, isWide: wide)
     }
 }
 
-struct RPOutlineButtonStyle: ButtonStyle {
-    var isFullWidth: Bool = false
+// MARK: - Layout pieces
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundColor(.rpPrimary)
-            .padding(.vertical, 13)
-            .padding(.horizontal, 20)
-            .frame(maxWidth: isFullWidth ? .infinity : nil)
-            .background(Color.rpSurface)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.rpPrimary.opacity(0.25), lineWidth: 1.5)
-            )
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.2), value: configuration.isPressed)
+struct SectionTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.title2.weight(.bold)).tracking(-0.4).accessibilityAddTraits(.isHeader)
     }
 }
 
-// MARK: - Tag badge colors (muted, content-level — not brand)
+struct Hairline: View {
+    var color = Color.rpLine
+    var body: some View { Rectangle().fill(color).frame(height: 1) }
+}
 
-extension String {
-    var tagColor: Color {
-        switch self {
-        case "Dance":       return Color.rpDustyViolet
-        case "Social":      return Color.rpSlateBlue
-        case "Cultural":    return Color.rpTerracotta
-        case "Food":        return Color.rpSage
-        case "Tech":        return Color.rpSlateBlue
-        case "Club":        return Color.rpRoseMatte
-        case "Sports":      return Color.rpGoldMatte
-        case "Arts":        return Color.rpDustyViolet
-        case "Exhibition":  return Color.rpTerracotta
-        case "Academic":    return Color.rpSlateBlue
-        default:            return Color.rpGray
+/// "You're driving", "Riding with Marcus". Always about the person using the app.
+struct YouLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.rpYouInk)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.rpYou, in: .capsule)
+    }
+}
+
+struct EmptyStateView: View {
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.title2.weight(.bold))
+            Text(message).foregroundStyle(Color.rpInk2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 20)
     }
 }
 
 // MARK: - Toast
 
-struct ToastModifier: ViewModifier {
-    @Binding var message: String?
-
-    func body(content: Content) -> some View {
-        ZStack(alignment: .bottom) {
-            content
-            if let msg = message {
-                Text(msg)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white)
+extension View {
+    func toastOverlay(message: String?) -> some View {
+        overlay(alignment: .bottom) {
+            if let message {
+                Text(message)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.rpGround)
                     .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .background(Capsule().fill(Color.rpPrimary))
-                    .padding(.bottom, 90)
+                    .padding(.vertical, 14)
+                    .background(Color.rpInk, in: .rect(cornerRadius: 24))
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 70)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .animation(.spring(response: 0.4), value: message)
-                    .zIndex(999)
+                    .id(message)
             }
         }
-        .animation(.spring(response: 0.4), value: message)
-    }
-}
-
-extension View {
-    func toastOverlay(message: Binding<String?>) -> some View {
-        self.modifier(ToastModifier(message: message))
-    }
-}
-
-// MARK: - Legacy compatibility
-
-struct CardModifier: ViewModifier {
-    var padding: CGFloat = 16
-    func body(content: Content) -> some View {
-        content
-            .padding(padding)
-            .background(Color.rpSurface)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .cardShadow()
-    }
-}
-
-extension View {
-    func cardStyle(padding: CGFloat = 16) -> some View {
-        self.modifier(CardModifier(padding: padding))
+        .animation(.snappy(duration: 0.35), value: message)
     }
 }

@@ -1,244 +1,99 @@
 // MyRidesView.swift – RidePool
-// Drives, requests, and history — white card islands.
+// Everything you're driving to or riding to, soonest first.
 
 import SwiftUI
 
 struct MyRidesView: View {
-    @EnvironmentObject var state: AppState
+    @EnvironmentObject private var state: AppState
 
     var body: some View {
+        let upcoming = state.trips.filter(\.event.isUpcoming)
         NavigationStack {
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 24) {
-                    drivingSection
-                    ridingSection
-                    if !state.pastRides.isEmpty { pastRidesSection }
-                    Spacer(minLength: 80)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-            }
-            .background(Color.rpBackground.ignoresSafeArea())
-            .navigationTitle("My Rides")
-            .navigationBarTitleDisplayMode(.large)
-        }
-    }
-
-    // MARK: - Driving
-
-    private var drivingSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Driving To")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(Color(.label))
-
-            if state.myUpcomingDrives.isEmpty {
-                EmptyStateView(
-                    emoji: "🚗",
-                    title: "No upcoming drives",
-                    subtitle: "Offer a ride on an event page to get started."
-                )
-                .background(Color.rpSurface)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .cardShadow()
-            } else {
-                VStack(spacing: 10) {
-                    ForEach(state.myUpcomingDrives, id: \.offer.id) { item in
-                        NavigationLink { EventDetailView(event: item.event) } label: {
-                            DriveRow(offer: item.offer, event: item.event)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if upcoming.isEmpty {
+                        EmptyStateView(title: "No rides coming up",
+                                       message: "Ask for a seat, or offer the empty ones in your car. You earn 10 credits for each person you drive.")
+                    }
+                    ForEach(upcoming) { trip in
+                        NavigationLink(value: trip.event) { TripRow(trip: trip) }.buttonStyle(.plain)
+                    }
+                    if !state.pastTrips.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            SectionTitle("Past rides").padding(.bottom, 6)
+                            ForEach(state.pastTrips) { trip in past(trip); Hairline() }
                         }
-                        .buttonStyle(.plain)
+                        .padding(.top, 24)
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 30)
             }
+            .background(Color.rpGround)
+            .navigationTitle("My rides")
+            .navigationDestination(for: RPEvent.self) { EventDetailView(event: $0) }
         }
     }
 
-    // MARK: - Requests
+    private func past(_ trip: AppState.Trip) -> some View {
+        EventLine(event: trip.event, title: trip.event.name, detail: trip.event.date.formatted(date: .abbreviated, time: .omitted),
+                  trailing: trip.request != nil ? "Rode with \(trip.offer?.driverName.firstName ?? "someone")"
+                      : "Drove \(state.riders(of: trip.offer?.id ?? "").count.counted("person", "people"))")
+    }
+}
 
-    private var ridingSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("My Requests")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(Color(.label))
+private struct TripRow: View {
+    let trip: AppState.Trip
+    @EnvironmentObject private var state: AppState
 
-            if state.myOutgoingRequests.isEmpty {
-                EmptyStateView(
-                    emoji: "🙋",
-                    title: "No requests sent",
-                    subtitle: "Find an event and request a ride from a driver."
-                )
-                .background(Color.rpSurface)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .cardShadow()
+    private var hasSeat: Bool { trip.offer != nil && trip.request?.status != .declined }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if hasSeat, let offer = trip.offer {
+                CarView(offer: offer, state: state).padding(18).background { BayFloor() }
             } else {
-                VStack(spacing: 10) {
-                    ForEach(state.myOutgoingRequests, id: \.request.id) { item in
-                        RequestRow(request: item.request, event: item.event)
-                    }
-                }
+                ArtView(trip.event.art).brightness(-0.12).frame(height: 170)
             }
-        }
-    }
-
-    // MARK: - Past Rides
-
-    private var pastRidesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Past Rides")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(Color(.label))
-
-            VStack(spacing: 0) {
-                ForEach(Array(state.pastRides.enumerated()), id: \.element.id) { index, ride in
-                    PastRideRow(ride: ride)
-                    if index < state.pastRides.count - 1 {
-                        Divider().padding(.leading, 72)
-                    }
-                }
-            }
-            .background(Color.rpSurface)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .cardShadow()
-        }
-    }
-}
-
-// MARK: - Drive Row
-
-private struct DriveRow: View {
-    let offer: RideOffer
-    let event: RPEvent
-    @EnvironmentObject var state: AppState
-
-    private var pendingCount: Int {
-        state.received.filter { $0.offerId == offer.id && $0.status == .pending }.count
-    }
-
-    var body: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(event.colorTheme.matteColor)
-                    .frame(width: 46, height: 46)
-                Image(systemName: "car.fill")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundColor(.white)
-            }
-
             VStack(alignment: .leading, spacing: 4) {
-                Text(event.name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Color(.label))
-                    .lineLimit(1)
-                HStack(spacing: 4) {
-                    Text(event.formattedDate)
-                    Text("·")
-                    Text("\(offer.totalSeats - offer.seatsAvailable)/\(offer.totalSeats) seats")
+                Text(trip.event.name).font(.title3.weight(.bold))
+                Text(trip.event.when).foregroundStyle(Color.rpInk2)
+                if hasSeat, trip.request != nil, let notes = trip.offer?.notes, !notes.isEmpty {
+                    Text(notes).font(.subheadline).foregroundStyle(Color.rpInk3)
                 }
-                .font(.system(size: 12))
-                .foregroundColor(Color(.secondaryLabel))
+                status.padding(.top, 8)
             }
-
-            Spacer()
-
-            if pendingCount > 0 {
-                Text("\(pendingCount)")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 20, height: 20)
-                    .background(Color.rpRose)
-                    .clipShape(Circle())
-            }
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(Color(.quaternaryLabel))
+            .padding(20)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .foregroundStyle(Color.rpInk)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.rpSurface)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .cardShadow()
+        .clipShape(.rect(cornerRadius: 24))
+        .contentShape(.rect)
     }
-}
 
-// MARK: - Request Row
-
-private struct RequestRow: View {
-    let request: RideRequest
-    let event: RPEvent
-    @EnvironmentObject var state: AppState
-
-    var body: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(event.colorTheme.matteColor)
-                    .frame(width: 46, height: 46)
-                Image(systemName: "person.fill")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundColor(.white)
+    @ViewBuilder private var status: some View {
+        let name = trip.offer?.driverName.firstName ?? "The driver"
+        if !hasSeat {
+            let open = state.openSeats(for: trip.event.id)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(trip.offer == nil ? "That ride was cancelled" : "\(name) couldn't take you").bold().foregroundStyle(Color.rpBad)
+                Text(open > 0 ? "\(open.counted("other seat")) open" : "No other seats yet").foregroundStyle(Color.rpInk2)
             }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(event.name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Color(.label))
-                    .lineLimit(1)
-                Text("Driver: \(state.driverName(offerId: request.offerId))")
-                    .font(.system(size: 12))
-                    .foregroundColor(Color(.secondaryLabel))
+        } else if trip.request == nil, let offer = trip.offer {
+            let waiting = state.riders(of: offer.id).count { $0.status == .pending }
+            HStack(spacing: 10) {
+                YouLabel("You're driving")
+                Text(waiting > 0 ? "\(waiting) waiting for an answer" : "\(offer.seatsAvailable.counted("seat")) open")
+                    .font(.subheadline).foregroundStyle(Color.rpInk3)
             }
-
-            Spacer()
-            StatusBadge(status: request.status)
+        } else if trip.request?.status == .accepted {
+            YouLabel("Riding with \(name)")
+        } else {
+            Text("Waiting for \(name) to answer").bold()
         }
-        .rpCard(padding: 14)
     }
 }
 
-// MARK: - Past Ride Row
-
-private struct PastRideRow: View {
-    let ride: PastRide
-
-    var body: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.rpEmerald.opacity(0.12))
-                    .frame(width: 46, height: 46)
-                Image(systemName: ride.role == "Driver" ? "car.fill" : "person.fill")
-                    .font(.system(size: 18))
-                    .foregroundColor(.rpEmerald)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(ride.event.name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Color(.label))
-                    .lineLimit(1)
-                HStack(spacing: 4) {
-                    Text(ride.role)
-                    Text("·")
-                    Text(ride.event.formattedDate)
-                }
-                .font(.system(size: 12))
-                .foregroundColor(Color(.secondaryLabel))
-            }
-
-            Spacer()
-
-            if ride.creditsEarned > 0 {
-                CreditsBadge(amount: ride.creditsEarned)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-    }
-}
-
-#Preview {
-    MyRidesView().environmentObject(AppState())
-}
+#Preview { MyRidesView().environmentObject(AppState()) }

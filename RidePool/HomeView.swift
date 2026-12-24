@@ -1,176 +1,149 @@
 // HomeView.swift – RidePool
-// Seamless light background, clean floating card islands.
+// Upcoming events, with how you're getting to each one.
 
 import SwiftUI
 
 struct HomeView: View {
-    @EnvironmentObject var state: AppState
-    @State private var showSearch = false
+    @EnvironmentObject private var state: AppState
+    @State private var query = ""
+    @State private var rides = RideFilter.all
+    @State private var tag = ""
+    @State private var isPosting = false
+    @Namespace private var zoom
+
+    enum RideFilter: String, CaseIterable, Identifiable {
+        case all = "All", open = "Seats open", none = "Needs a driver"
+        var id: Self { self }
+    }
+
+    private var isFiltering: Bool { !query.isEmpty || rides != .all || !tag.isEmpty }
+
+    private var shown: [RPEvent] {
+        state.upcomingEvents.filter { event in
+            (query.isEmpty || "\(event.name) \(event.location)".localizedCaseInsensitiveContains(query))
+                && (tag.isEmpty || event.tags.contains(tag))
+                && (rides == .all || (rides == .open ? state.openSeats(for: event.id) > 0
+                                      : state.cars(for: event.id).isEmpty && state.myOffer(for: event.id) == nil))
+        }
+    }
+
+    private var groups: [(title: String, events: [RPEvent])] {
+        let today = Calendar.current.startOfDay(for: .now)
+        let sorted = Dictionary(grouping: shown.sorted { $0.date < $1.date }) { event -> Int in
+            let days = Calendar.current.dateComponents([.day], from: today, to: event.date).day ?? 0
+            return days < 7 ? 0 : days < 30 ? 1 : 2
+        }
+        return ["Next 7 days", "Next 30 days", "Later"].enumerated().compactMap { i, title in sorted[i].map { (title, $0) } }
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 36) {
-                    headerSection
-                    searchBarCard
-                    eventsSection
-                    Spacer(minLength: 110)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 30) {
+                    if !isFiltering {
+                        if let next = state.nextTrip { nextTrip(next.event, next.plan) }
+                        if let ask = state.asks.first { waiting(ask) }
+                    }
+                    Picker("Rides", selection: $rides) {
+                        ForEach(RideFilter.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+
+                    if groups.isEmpty { nothing }
+                    ForEach(groups, id: \.title) { group($0.title, $0.events) }
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 32)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 30)
             }
-            .background(Color.rpBackground.ignoresSafeArea())
-            .navigationBarHidden(true)
-            .navigationDestination(isPresented: $showSearch) {
-                SearchView()
+            .background(Color.rpGround)
+            .navigationTitle("Events")
+            .searchable(text: $query, prompt: "Name or place")
+            .toolbar {
+                ToolbarItem { tagMenu }
+                if state.currentUser.role.canPostEvents {
+                    ToolbarItem { Button("Post an event", systemImage: "plus") { isPosting = true } }
+                }
             }
+            .sheet(isPresented: $isPosting) { CreateEventView() }
             .navigationDestination(for: RPEvent.self) { event in
-                EventDetailView(event: event)
+                EventDetailView(event: event).navigationTransition(.zoom(sourceID: event.id, in: zoom))
             }
         }
     }
 
-    // MARK: - Header
+    // MARK: - Your next ride
 
-    private var headerSection: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Good \(timeOfDay),")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundColor(Color(.secondaryLabel))
-                Text(state.currentUser.firstName)
-                    .font(.system(size: 38, weight: .bold, design: .rounded))
-                    .foregroundColor(Color(.label))
-            }
-            Spacer()
-            NavigationLink { ProfileView() } label: {
-                RPAvatar(user: state.currentUser, size: 52)
-                    .subtleShadow()
-            }
-        }
-    }
-
-    private var timeOfDay: String {
-        let h = Calendar.current.component(.hour, from: Date())
-        if h < 12 { return "morning" }
-        if h < 17 { return "afternoon" }
-        return "evening"
-    }
-
-    // MARK: - Search bar
-
-    private var searchBarCard: some View {
-        Button { showSearch = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(Color.rpPrimary.opacity(0.6))
-                Text("Search events…")
-                    .font(.system(size: 16))
-                    .foregroundColor(Color(.tertiaryLabel))
-                Spacer()
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
-            .background(Color.rpSurface)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .cardShadow()
-        }
-    }
-
-    // MARK: - Events section
-
-    private var eventsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Upcoming Events")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(Color(.label))
-                Spacer()
-                NavigationLink(destination: SearchView()) {
-                    Text("See all")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundColor(Color.rpPrimary)
-                }
-            }
-
-            // Show the next 4 events
-            let preview = Array(state.upcomingEvents.prefix(4))
+    private func nextTrip(_ event: RPEvent, _ plan: AppState.Plan) -> some View {
+        NavigationLink(value: event) {
             VStack(spacing: 0) {
-                ForEach(Array(preview.enumerated()), id: \.element.id) { index, event in
-                    NavigationLink(value: event) {
-                        HomeEventRow(event: event)
-                    }
+                PosterView(name: event.name, when: event.when, place: event.location, art: event.art, height: 260, font: .system(size: 32, weight: .bold))
+                VStack(alignment: .leading, spacing: 6) {
+                    CarView(offer: plan.offer, state: state).padding(.top, 8)
+                    footnote(plan).foregroundStyle(Color.rpInk2)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { BayFloor() }
+            }
+            .multilineTextAlignment(.leading)
+            .clipShape(.rect(cornerRadius: 24))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func footnote(_ plan: AppState.Plan) -> Text {
+        if case .driving(let offer) = plan {
+            let names = state.riders(of: offer.id).filter { $0.status == .accepted }.map(\.fromUserName.firstName)
+            return Text("You're driving\n").bold().foregroundStyle(Color.rpInk) + Text(names.isEmpty ? "Nobody is confirmed yet" : "With \(names.formatted())")
+        }
+        return Text("\(plan.offer.driverName.firstName) is driving you\n").bold().foregroundStyle(Color.rpInk) + Text(plan.offer.notes)
+    }
+
+    // MARK: - Someone's waiting
+
+    private func waiting(_ ask: RideRequest) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionTitle(state.asks.count > 1 ? "\(state.asks.count) people want a seat" : "Asking you for a seat")
+            AskRow(request: ask, showsEvent: true)
+        }
+    }
+
+    // MARK: - Events
+
+    private func group(_ title: String, _ events: [RPEvent]) -> some View {
+        VStack(alignment: .leading, spacing: 26) {
+            SectionTitle(title).padding(.bottom, -10)
+            ForEach(events) { event in
+                NavigationLink(value: event) { EventCard(event: event) }
                     .buttonStyle(.plain)
-
-                    if index < preview.count - 1 {
-                        Divider()
-                            .padding(.leading, 86)
-                            .padding(.trailing, 20)
-                    }
-                }
+                    .matchedTransitionSource(id: event.id, in: zoom)
             }
-            .background(Color.rpSurface)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .cardShadow()
+        }
+    }
+
+    @ViewBuilder private var nothing: some View {
+        if isFiltering {
+            VStack(alignment: .leading) {
+                EmptyStateView(title: "No events match", message: "Try a shorter search, or look at everything.")
+                Button("Show all events") { query = ""; rides = .all; tag = "" }.buttonStyle(.rp(.line))
+            }
+        } else {
+            EmptyStateView(title: "Nothing on the calendar yet",
+                           message: state.currentUser.role.canPostEvents ? "Post the first one with the plus button above."
+                               : "When a club or the school posts an event, it shows up here.")
+        }
+    }
+
+    private var tagMenu: some View {
+        Menu {
+            Picker("Kind of event", selection: $tag) {
+                Text("Any kind").tag("")
+                ForEach(RPEvent.allTags, id: \.self) { Text($0).tag($0) }
+            }
+        } label: {
+            Label("Kind of event", systemImage: tag.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
     }
 }
 
-// MARK: - Home Event Row
-
-private struct HomeEventRow: View {
-    let event: RPEvent
-
-    var body: some View {
-        HStack(spacing: 18) {
-            // Matte icon tile
-            ZStack {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(event.colorTheme.matteColor)
-                    .frame(width: 58, height: 58)
-                Image(systemName: iconName)
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundColor(.white)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(event.name)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(Color(.label))
-                    .lineLimit(1)
-                HStack(spacing: 5) {
-                    Text(event.formattedDate)
-                    Text("·")
-                    Text(event.location)
-                        .lineLimit(1)
-                }
-                .font(.system(size: 14))
-                .foregroundColor(Color(.secondaryLabel))
-            }
-
-            Spacer()
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(Color(.quaternaryLabel))
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 20)
-        .contentShape(Rectangle())
-    }
-
-    private var iconName: String {
-        if event.tags.contains("Dance")    { return "music.note" }
-        if event.tags.contains("Tech")     { return "laptopcomputer" }
-        if event.tags.contains("Sports")   { return "trophy" }
-        if event.tags.contains("Food")     { return "fork.knife" }
-        if event.tags.contains("Arts")     { return "paintpalette" }
-        if event.tags.contains("Cultural") { return "globe" }
-        return "calendar"
-    }
-}
-
-#Preview {
-    HomeView().environmentObject(AppState())
-}
+#Preview { HomeView().environmentObject(AppState()) }

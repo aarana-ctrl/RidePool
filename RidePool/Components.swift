@@ -1,296 +1,264 @@
 // Components.swift – RidePool
-// Shared UI — white card islands, soft matte palette.
+// Pieces shared by several screens.
 
 import SwiftUI
 
-// MARK: - Avatar
+/// Without this the keyboard stays up over the tab bar when a form is replaced by the app.
+@MainActor func dismissKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
 
-struct RPAvatar: View {
+extension String {
+    var initials: String { split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased() }
+    var firstName: String { split(separator: " ").first.map(String.init) ?? self }
+}
+
+extension Int {
+    /// "1 seat", "3 seats"
+    func counted(_ one: String, _ many: String? = nil) -> String { "\(self) \(self == 1 ? one : many ?? one + "s")" }
+}
+
+// MARK: - Person
+
+struct PersonBadge: View {
     let name: String
-    let uid: String
-    var size: CGFloat = 40
-
-    private static let palette: [Color] = [
-        Color(red: 0.44, green: 0.60, blue: 0.80),
-        Color(red: 0.54, green: 0.50, blue: 0.80),
-        Color(red: 0.78, green: 0.45, blue: 0.52),
-        Color(red: 0.36, green: 0.67, blue: 0.52),
-        Color(red: 0.80, green: 0.54, blue: 0.42),
-    ]
-    // Not hashValue: that changes on every launch.
-    private var color: Color { Self.palette[uid.utf8.reduce(0) { $0 + Int($1) } % Self.palette.count] }
-    private var initials: String { name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined() }
+    var isYou = false
+    var size: CGFloat = 44
 
     var body: some View {
-        ZStack {
-            Circle().fill(color)
-            Text(initials)
-                .font(.system(size: size * 0.36, weight: .bold))
-                .foregroundColor(.white)
+        Text(verbatim: name.initials)
+            .font(.system(size: size * 0.35, weight: .semibold))
+            .foregroundStyle(isYou ? Color.rpYouInk : .rpInk)
+            .frame(width: size, height: size)
+            .background(isYou ? Color.rpYou : .rpRaised, in: .circle)
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Event pictures
+
+/// Fills whatever space it's given, cropping the picture rather than the layout.
+struct ArtView: View {
+    let name: String
+    init(_ name: String) { self.name = name }
+
+    var body: some View {
+        Color.rpSurface
+            .overlay { Image(name).resizable().scaledToFill() }
+            .clipped()
+            .accessibilityHidden(true)
+    }
+}
+
+/// The picture with the event's name over its darker lower half.
+struct PosterView: View {
+    let name: String
+    let when: String
+    let place: String
+    let art: String
+    var height: CGFloat = 250
+    var font = Font.system(size: 40, weight: .bold)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(name).font(font).tracking(-1).accessibilityAddTraits(.isHeader)
+            Text("\(when)\n\(place)").font(.body).foregroundStyle(Color(hex: 0xE6E7EA))
         }
-        .frame(width: size, height: size)
-    }
-}
-
-extension RPAvatar {
-    init(user: RPUser, size: CGFloat = 40) { self.init(name: user.name, uid: user.uid, size: size) }
-}
-
-// MARK: - Tag Badge
-
-struct TagBadge: View {
-    let tag: String
-
-    var body: some View {
-        Text(tag)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundColor(tag.tagColor)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(tag.tagColor.opacity(0.10))
-            .clipShape(Capsule())
-    }
-}
-
-// MARK: - Status Badge
-
-struct StatusBadge: View {
-    let status: RequestStatus
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 6, height: 6)
-            Text(status.rawValue.capitalized)
-                .font(.system(size: 12, weight: .medium))
-        }
-        .foregroundColor(dotColor)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(dotColor.opacity(0.08))
-        .clipShape(Capsule())
-    }
-
-    private var dotColor: Color {
-        switch status {
-        case .pending:  return Color(red: 0.80, green: 0.54, blue: 0.20) // warm amber
-        case .accepted: return Color.rpEmerald
-        case .declined: return Color.rpRose
+        .foregroundStyle(.white)
+        .multilineTextAlignment(.leading)
+        .padding(20)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
+        .background {
+            ArtView(art).overlay {
+                LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: Color(hex: 0x08090B).opacity(0.88), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
         }
     }
 }
 
-// MARK: - Event Card (compact — create preview / search)
+// MARK: - Event card
 
-struct EventCardView: View {
+struct EventCard: View {
     let event: RPEvent
+    @EnvironmentObject private var state: AppState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Top color strip using matte color
-            event.colorTheme.matteColor.frame(height: 4)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(event.name)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(Color(.label))
-                    .lineLimit(2)
-
-                HStack(spacing: 4) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 11))
-                    Text(event.formattedDate)
-                        .font(.system(size: 12))
-                }
-                .foregroundColor(Color(.secondaryLabel))
-
-                HStack(spacing: 6) {
-                    ForEach(event.tags.prefix(3), id: \.self) { TagBadge(tag: $0) }
-                }
-            }
-            .padding(12)
+            ArtView(event.art)
+                .aspectRatio(3 / 2, contentMode: .fit)
+                .overlay(alignment: .topLeading) { date.padding(12) }
+                .overlay(alignment: .bottomLeading) { mine.padding(12) }
+                .clipShape(.rect(cornerRadius: 22))
+            Text(event.name).font(.title3.weight(.bold)).tracking(-0.3).padding(.top, 13)
+            Text("\(day) at \(event.time), \(event.location)").font(.subheadline).foregroundStyle(Color.rpInk3).padding(.top, 3)
+            if let seats { Text(seats).font(.subheadline).padding(.top, 3) }
         }
-        .background(Color.rpSurface)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .cardShadow()
+        .foregroundStyle(Color.rpInk)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+    }
+
+    private var day: String {
+        let calendar = Calendar.current
+        return calendar.isDateInToday(event.date) ? "Today" : calendar.isDateInTomorrow(event.date) ? "Tomorrow"
+            : event.date.formatted(.dateTime.weekday(.wide))
+    }
+
+    private var date: some View {
+        VStack(spacing: 1) {
+            Text(event.date, format: .dateTime.day()).font(.title2.weight(.bold)).monospacedDigit()
+            Text(event.date, format: .dateTime.month(.abbreviated)).font(.footnote).foregroundStyle(Color.rpInk2)
+        }
+        .frame(minWidth: 38)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(Color.rpGround, in: .rect(cornerRadius: 14))
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var mine: some View {
+        switch state.plan(for: event.id) {
+        case .driving: YouLabel("You're driving")
+        case .riding(let offer, _): YouLabel("Riding with \(offer.driverName.firstName)")
+        default: EmptyView()
+        }
+    }
+
+    private var seats: String? {
+        switch state.plan(for: event.id) {
+        case .driving, .riding: return nil
+        case .asked(let offer, _): return "Waiting for \(offer.driverName.firstName) to answer"
+        case nil:
+            let cars = state.cars(for: event.id).count, open = state.openSeats(for: event.id)
+            if cars == 0 { return "Needs a driver" }
+            if open == 0 { return cars > 1 ? "All \(cars) cars are full" : "The only car is full" }
+            return "\(open.counted("seat")) open in \(cars.counted("car"))"
+        }
     }
 }
 
-// MARK: - Event List Row (search results)
-
-struct EventListRow: View {
+/// A small picture beside a line of text, for history and lists.
+struct EventLine: View {
     let event: RPEvent
+    let title: String
+    let detail: String
+    var trailing = ""
 
     var body: some View {
         HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(event.colorTheme.matteColor)
-                    .frame(width: 44, height: 44)
-                Image(systemName: "calendar")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundColor(.white)
+            ArtView(event.art).frame(width: 78, height: 54).clipShape(.rect(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(detail).font(.subheadline).foregroundStyle(Color.rpInk3)
             }
+            Spacer(minLength: 0)
+            Text(trailing).font(.subheadline).foregroundStyle(Color.rpInk3).multilineTextAlignment(.trailing)
+        }
+        .foregroundStyle(Color.rpInk)
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, 12)
+        .contentShape(.rect)
+    }
+}
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(event.name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Color(.label))
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    Text(event.formattedDate)
-                    Text("·")
-                    Text(event.location).lineLimit(1)
+// MARK: - Someone asking for a seat
+
+struct AskRow: View {
+    let request: RideRequest
+    var showsEvent = false
+    @EnvironmentObject private var state: AppState
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            PersonBadge(name: request.fromUserName)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(request.fromUserName).font(.headline)
+                Text(showsEvent ? "\(state.eventName(request.eventId)), \(request.timeAgo)" : "Asked \(request.timeAgo)")
+                    .font(.subheadline).foregroundStyle(Color.rpInk3)
+                if request.status == .pending {
+                    HStack(spacing: 8) {
+                        Button("Accept") { state.respond(to: request, accept: true) }.buttonStyle(.rp())
+                        Button("Decline") { state.respond(to: request, accept: false) }.buttonStyle(.rp(.line))
+                    }
+                    .padding(.top, 8)
+                } else {
+                    Text(request.status == .accepted ? "Riding with you" : "Declined").font(.subheadline.weight(.semibold))
                 }
-                .font(.system(size: 12))
-                .foregroundColor(Color(.secondaryLabel))
             }
-
-            Spacer()
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(Color(.quaternaryLabel))
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
-        .background(Color.rpSurface)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .cardShadow()
+        .padding(.vertical, 14)
     }
 }
 
-// MARK: - Driver Offer Card
+// MARK: - Forms
 
-struct DriverOfferCard: View {
-    let offer: RideOffer
-    var onRequest: () -> Void
-    var alreadyRequested: Bool
+/// A label above a plain field, so the label never disappears while typing.
+struct LabeledField<Content: View>: View {
+    let label: String
+    var isFocused = false
+    @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Driver info
-            HStack(spacing: 12) {
-                RPAvatar(name: offer.driverName, uid: offer.driverUid, size: 42)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(offer.driverName)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(Color(.label))
-                    Text("\(offer.seatsAvailable) of \(offer.totalSeats) seats available")
-                        .font(.system(size: 12))
-                        .foregroundColor(Color(.secondaryLabel))
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.subheadline.weight(.semibold))
+            content
+                .padding(.horizontal, 15)
+                .frame(minHeight: 50)
+                .background(Color.rpSurface, in: .rect(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(isFocused ? Color.rpYou : .rpBorder, lineWidth: isFocused ? 2 : 1) }
+        }
+    }
+}
+
+struct RolePicker: View {
+    @Binding var role: UserRole
+
+    var body: some View {
+        Section {
+            Picker("Role", selection: $role) {
+                ForEach(UserRole.allCases) { role in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(role.displayName)
+                        Text(role.subtitle).font(.subheadline).foregroundStyle(Color.rpInk3)
+                    }
+                    .tag(role)
                 }
-                Spacer()
             }
-
-            // Seat fill bar
-            ProgressView(value: Double(offer.totalSeats - offer.seatsAvailable),
-                         total: Double(max(1, offer.totalSeats)))
-                .progressViewStyle(.linear)
-                .tint(Color.rpPrimary)
-
-            if !offer.notes.isEmpty {
-                Text("\"\(offer.notes)\"")
-                    .font(.system(size: 13))
-                    .italic()
-                    .foregroundColor(Color(.secondaryLabel))
-            }
-
-            // Action button
-            if alreadyRequested {
-                Label("Request Sent", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.rpEmerald)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Color.rpEmerald.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-            } else {
-                Button(action: onRequest) {
-                    Text(offer.seatsAvailable > 0 ? "Request a Ride" : "Full")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(offer.seatsAvailable > 0 ? .white : Color(.secondaryLabel))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .background(offer.seatsAvailable > 0 ? Color.rpPrimary : Color(.systemFill))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .disabled(offer.seatsAvailable == 0)
-            }
-        }
-        .rpCard()
-    }
-}
-
-// MARK: - Credits Badge
-
-struct CreditsBadge: View {
-    let amount: Int
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "star.fill")
-                .font(.system(size: 10))
-            Text("\(amount)")
-                .font(.system(size: 12, weight: .semibold))
-        }
-        .foregroundColor(.rpPrimary)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(Color.rpPrimaryTint)
-        .clipShape(Capsule())
-    }
-}
-
-// MARK: - Section Header
-
-struct SectionHeader: View {
-    let title: String
-    var action: (() -> Void)? = nil
-    var actionLabel: String = "See all"
-
-    var body: some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(Color(.label))
-            Spacer()
-            if let action {
-                Button(actionLabel, action: action)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.rpPrimary)
-            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } header: { Text("I'm a") } footer: {
+            Text("Posting events needs approval first. You can use everything else right away.")
         }
     }
 }
 
-// MARK: - Empty State
-
-struct EmptyStateView: View {
-    let emoji: String
-    let title: String
-    let subtitle: String
-    var action: (() -> Void)? = nil
-    var actionLabel: String = ""
+struct YearPicker: View {
+    @Binding var year: String
+    private static let years = ["Freshman", "Sophomore", "Junior", "Senior", "Graduate Student", "Faculty / Staff"]
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text(emoji).font(.system(size: 36))
-            Text(title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(Color(.label))
-            Text(subtitle)
-                .font(.system(size: 13))
-                .foregroundColor(Color(.secondaryLabel))
-                .multilineTextAlignment(.center)
-            if let action {
-                Button(actionLabel, action: action)
-                    .buttonStyle(RPButtonStyle())
-                    .padding(.top, 6)
-            }
+        Picker("Year", selection: $year) {
+            Text("Choose").tag("")
+            // Keep an older, typed-in year selectable.
+            ForEach(year.isEmpty || Self.years.contains(year) ? Self.years : [year] + Self.years, id: \.self) { Text($0).tag($0) }
         }
-        .frame(maxWidth: .infinity)
-        .padding(28)
+    }
+}
+
+struct ErrorNote: View {
+    let message: String?
+
+    var body: some View {
+        if let message {
+            Text(message)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color(hex: 0xFFB4AC))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(13)
+                .background(Color(hex: 0x3B1613), in: .rect(cornerRadius: 14))
+        }
     }
 }
