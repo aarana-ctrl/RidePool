@@ -21,6 +21,8 @@ class AppState: ObservableObject {
 
     @Published var toastMessage: String?
     private var toastTask: Task<Void, Never>?
+    /// Which routes have drawn themselves already, and whether as solid lines.
+    var drawnRoutes: [String: Bool] = [:]
 
     // Lists that have had their first snapshot. Alerts and reminders wait for
     // these, so existing data isn't announced as new on every launch.
@@ -129,6 +131,7 @@ class AppState: ObservableObject {
             switch self { case .driving(let o), .riding(let o, _), .asked(let o, _): o }
         }
         var isSettled: Bool { if case .asked = self { false } else { true } }
+        var isDriving: Bool { if case .driving = self { true } else { false } }
     }
 
     func plan(for eventId: String) -> Plan? {
@@ -145,18 +148,18 @@ class AppState: ObservableObject {
         return all.filter { $0.status == .accepted } + all.filter { $0.status == .pending }
     }
 
-    /// Who is in each seat. Other riders are private, so only the driver sees names.
+    /// Who is in each seat. Other riders are private, so only the driver sees who's asking.
     func seats(in offer: RideOffer) -> [Seat] {
         let filled = offer.totalSeats - offer.seatsAvailable
+        var seats: [Seat] = []
         if offer.driverUid == currentUser.uid {
-            let known = riders(of: offer.id).map { Seat(state: $0.status == .accepted ? .taken : .asking, label: $0.fromUserName.firstName) }
-            return Seat.row(known + Array(repeating: Seat(state: .taken), count: max(0, filled - known.count)), total: offer.totalSeats)
+            seats = riders(of: offer.id).map { $0.status == .accepted ? .taken : .asking }
+        } else if let mine = request(for: offer.id), mine.status != .declined {
+            seats = [mine.status == .accepted ? .you : .youWaiting]
         }
-        guard let mine = request(for: offer.id), mine.status != .declined else {
-            return Seat.row(Array(repeating: Seat(state: .taken), count: filled), total: offer.totalSeats)
-        }
-        let me = Seat(state: mine.status == .accepted ? .you : .youWaiting)
-        return Seat.row(Array(repeating: Seat(state: .taken), count: max(0, filled - 1)) + [me], total: offer.totalSeats)
+        seats += Array(repeating: .taken, count: max(0, filled - seats.count))
+        seats += Array(repeating: .open, count: max(0, offer.totalSeats - seats.count))
+        return Array(seats.prefix(offer.totalSeats))
     }
 
     /// The next event I have a confirmed way to get to.
@@ -186,39 +189,40 @@ class AppState: ObservableObject {
     }
 
     // MARK: - Actions
+    // Each returns whether it worked. If not, a message has already been shown.
 
-    func addEvent(_ event: RPEvent) {
-        perform(success: "Your event is up", failure: "Couldn't post the event. Please try again.") { try await FirestoreService.shared.addEvent(event) }
+    func addEvent(_ event: RPEvent) async -> Bool {
+        await send(success: "Your event is up", failure: "Couldn't post the event. Please try again.") { try await FirestoreService.shared.addEvent(event) }
     }
 
-    func registerAsDriver(eventId: String, seats: Int, notes: String) {
+    func registerAsDriver(eventId: String, seats: Int, notes: String) async -> Bool {
         let offer = RideOffer(eventId: eventId, driverUid: currentUser.uid, driverName: currentUser.name,
                               seatsAvailable: seats, totalSeats: seats, notes: String(notes.prefix(300)))
-        perform(success: "You're driving. Requests will show up in your inbox.", failure: "Couldn't add your car. Please try again.") {
+        return await send(success: "You're driving. Requests will show up in your inbox.", failure: "Couldn't add your car. Please try again.") {
             try await FirestoreService.shared.addOffer(offer)
         }
     }
 
-    func removeMyOffer(for eventId: String) {
-        guard let offer = myOffer(for: eventId) else { return }
+    func removeMyOffer(for eventId: String) async -> Bool {
+        guard let offer = myOffer(for: eventId) else { return true }
         let requests = received
-        perform(success: "Your car is off the list", failure: "Couldn't cancel your car. Please try again.") {
+        return await send(success: "Your car is off the list", failure: "Couldn't cancel your car. Please try again.") {
             try await FirestoreService.shared.removeOffer(id: offer.id, requests: requests)
         }
     }
 
-    func requestRide(offer: RideOffer) {
-        guard request(for: offer.id) == nil else { return }
+    func requestRide(offer: RideOffer) async -> Bool {
+        guard request(for: offer.id) == nil else { return true }
         let user = currentUser
-        perform(success: "Asked. You'll hear back in your inbox.", failure: "Couldn't ask for that seat. Please try again.") {
+        return await perform(failure: "Couldn't ask for that seat. Please try again.") {
             try await FirestoreService.shared.requestRide(offerId: offer.id, riderUid: user.uid, riderName: user.name)
         }
     }
 
-    func respond(to request: RideRequest, accept: Bool) {
+    func respond(to request: RideRequest, accept: Bool) async -> Bool {
         let uid = currentUser.uid
-        perform(success: accept ? "They're in. You earned 10 credits." : "Declined. The seat is open again.",
-                failure: "That didn't go through. Please try again.") {
+        return await perform(success: accept ? "They're in. You earned 10 credits." : "Declined. The seat is open again.",
+                             failure: "That didn't go through. Please try again.") {
             if accept {
                 try await FirestoreService.shared.accept(requestId: request.id, driverUid: uid)
             } else {
@@ -227,33 +231,51 @@ class AppState: ObservableObject {
         }
     }
 
-    func redeem(item: ShopItem) {
+    func redeem(item: ShopItem) async -> Bool {
         let uid = currentUser.uid
-        perform(success: "\(item.name) redeemed", failure: "Couldn't redeem that. You haven't been charged.") {
+        return await perform(failure: "Couldn't redeem that. You haven't been charged.") {
             try await FirestoreService.shared.redeem(itemId: item.id, cost: item.creditsRequired, uid: uid)
         }
     }
 
-    func updateProfile(name: String, school: String, year: String) {
+    func updateProfile(name: String, school: String, year: String) async -> Bool {
         let uid = currentUser.uid
-        perform(success: "Saved", failure: "Couldn't save that. Please try again.") {
+        return await send(success: "Saved", failure: "Couldn't save that. Please try again.") {
             try await FirestoreService.shared.updateDetails(uid: uid, name: name, school: school, year: year)
         }
     }
 
-    private func perform(success: String? = nil, failure: String,
-                         _ action: @escaping () async throws -> Void) {
-        Task {
-            do {
-                try await action()
-                if let success { showToast(success) }
-            } catch let error as UserFacingError {
-                showToast(error.message)
-            } catch {
-                print("AppState: \(failure): \(error)")
-                showToast(failure)
+    /// For plain writes. Offline, Firestore keeps them and sends them later without ever
+    /// answering, so wait a few seconds, then say so and let people get on.
+    private func send(success: String, failure: String, _ write: @escaping () async throws -> Void) async -> Bool {
+        await withCheckedContinuation { reply in
+            var isWaiting = true
+            Task {
+                let worked = await perform(success: success, failure: failure, write)
+                if isWaiting { isWaiting = false; reply.resume(returning: worked) }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(6))
+                guard isWaiting else { return }
+                isWaiting = false
+                showToast("You're offline. This will send once you're back.")
+                reply.resume(returning: true)
             }
         }
+    }
+
+    private func perform(success: String? = nil, failure: String, _ action: () async throws -> Void) async -> Bool {
+        do {
+            try await action()
+            if let success { showToast(success) }
+            return true
+        } catch let error as UserFacingError {
+            showToast(error.message)
+        } catch {
+            print("AppState: \(failure): \(error)")
+            showToast(failure)
+        }
+        return false
     }
 
     // MARK: - Toast

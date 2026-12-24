@@ -13,15 +13,12 @@ struct ProfileView: View {
         NavigationStack {
             List {
                 Section {
-                    HStack(spacing: 16) {
-                        PersonBadge(name: user.name, isYou: true, size: 74)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(user.name).font(.title2.weight(.bold))
-                            Text(verbatim: user.email).font(.subheadline).foregroundStyle(Color.rpInk3)
-                        }
+                    VStack(alignment: .leading, spacing: 4) {
+                        BigTitle(user.name)
+                        Text(verbatim: user.email).foregroundStyle(Color.rpInk3)
                     }
                     .listRowBackground(Color.clear)
-                    .listRowInsets(.init())
+                    .listRowInsets(.init(top: 12, leading: 16, bottom: 12, trailing: 16))
                 }
                 if user.isAwaitingApproval {
                     Section {
@@ -32,7 +29,7 @@ struct ProfileView: View {
                     LabeledContent("School", value: user.school)
                     LabeledContent("Year", value: user.year.isEmpty ? "Not set" : user.year)
                     LabeledContent("Role", value: user.role.displayName)
-                    Button("Edit details") { isEditing = true }.foregroundStyle(Color.rpYou).fontWeight(.semibold)
+                    Button("Edit details") { isEditing = true }.foregroundStyle(Color.rpInk).fontWeight(.semibold)
                 }
                 Section {
                     LabeledContent("People you've driven") {
@@ -40,22 +37,18 @@ struct ProfileView: View {
                     }
                     LabeledContent("Rides you've taken") { Text(past.count { $0.request != nil }, format: .number) }
                 }
-                Section {
-                    CarView(seats: Seat.row([], total: 4), driverIsYou: true, paint: CarPaint.index(for: user.uid))
-                        .padding(18).background { BayFloor() }
-                        .listRowInsets(.init())
-                } footer: { Text("This is your car when you drive. Riders see it on the event page.") }
                 if !posted.isEmpty {
                     Section("Events you posted") {
-                        ForEach(posted) { event in NavigationLink(value: event) { EventLine(event: event, title: event.name, detail: event.when) } }
+                        ForEach(posted) { event in NavigationLink(value: event) { EventRow(event: event, detail: event.when) } }
                     }
                 }
-                Section { Button("Sign out", role: .destructive) { AuthService.shared.signOut() }.foregroundStyle(Color.rpBad).fontWeight(.semibold) }
+                Section { Button("Sign out") { AuthService.shared.signOut() }.foregroundStyle(Color.rpInk).fontWeight(.semibold) }
             }
             .scrollContentBackground(.hidden)
             .background(Color.rpGround)
             .navigationTitle("You")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(removing: .title)
             .navigationDestination(for: RPEvent.self) { EventDetailView(event: $0) }
             .sheet(isPresented: $isEditing) { EditProfileSheet(user: user) }
         }
@@ -68,11 +61,18 @@ private struct EditProfileSheet: View {
     @State private var name: String
     @State private var school: String
     @State private var year: String
+    @State private var isSaving = false
 
     init(user: RPUser) {
         _name = State(initialValue: user.name)
         _school = State(initialValue: user.school)
         _year = State(initialValue: user.year)
+    }
+
+    private func save() async {
+        isSaving = true
+        defer { isSaving = false }
+        if await state.updateProfile(name: String(cleanName.prefix(80)), school: String(cleanSchool.prefix(120)), year: year) { dismiss() }
     }
 
     private var cleanName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -81,9 +81,9 @@ private struct EditProfileSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name") { TextField("Name", text: $name).textContentType(.name) }
+                Section("Name") { TextField("Name", text: $name, prompt: .hint("Name")).textContentType(.name) }
                 Section("School") {
-                    TextField("School", text: $school)
+                    TextField("School", text: $school, prompt: .hint("School"))
                     YearPicker(year: $year)
                 }
             }
@@ -94,15 +94,14 @@ private struct EditProfileSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        state.updateProfile(name: String(cleanName.prefix(80)), school: String(cleanSchool.prefix(120)), year: year)
-                        dismiss()
+                    if isSaving { ProgressView() } else {
+                        Button("Save") { Task { await save() } }.disabled(cleanName.isEmpty || cleanSchool.isEmpty)
                     }
-                    .disabled(cleanName.isEmpty || cleanSchool.isEmpty)
                 }
             }
         }
         .presentationDetents([.medium, .large])
+        .toastOverlay(message: state.toastMessage)
     }
 }
 

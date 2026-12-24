@@ -15,7 +15,7 @@ struct OnboardingView: View {
         NavigationStack {
             Form {
                 Section("Which school are you at?") {
-                    TextField("School", text: $school).textContentType(.organizationName)
+                    TextField("School", text: $school, prompt: .hint("School")).textContentType(.organizationName)
                     YearPicker(year: $year)
                 }
                 RolePicker(role: $role)
@@ -39,7 +39,7 @@ struct OnboardingView: View {
             .foregroundStyle(Color.rpInk)
             .navigationTitle("Almost there")
         }
-        .tint(.rpYou)
+        .tint(.rpInk)
     }
 }
 

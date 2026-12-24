@@ -10,6 +10,7 @@ import SwiftUI
 
 extension String {
     var initials: String { split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased() }
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
     var firstName: String { split(separator: " ").first.map(String.init) ?? self }
 }
 
@@ -18,26 +19,9 @@ extension Int {
     func counted(_ one: String, _ many: String? = nil) -> String { "\(self) \(self == 1 ? one : many ?? one + "s")" }
 }
 
-// MARK: - Person
+// MARK: - Photos
 
-struct PersonBadge: View {
-    let name: String
-    var isYou = false
-    var size: CGFloat = 44
-
-    var body: some View {
-        Text(verbatim: name.initials)
-            .font(.system(size: size * 0.35, weight: .semibold))
-            .foregroundStyle(isYou ? Color.rpYouInk : .rpInk)
-            .frame(width: size, height: size)
-            .background(isYou ? Color.rpYou : .rpRaised, in: .circle)
-            .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Event pictures
-
-/// Fills whatever space it's given, cropping the picture rather than the layout.
+/// Fills whatever space it's given, cropping the photo rather than the layout.
 struct ArtView: View {
     let name: String
     init(_ name: String) { self.name = name }
@@ -50,116 +34,124 @@ struct ArtView: View {
     }
 }
 
-/// The picture with the event's name over its darker lower half.
-struct PosterView: View {
-    let name: String
-    let when: String
-    let place: String
+/// The photo at the top of a page. It runs to the edges of the screen, fades
+/// into black behind the title, and stretches when you pull the page down.
+struct PhotoHeader<Content: View>: View {
     let art: String
-    var height: CGFloat = 250
-    var font = Font.system(size: 40, weight: .bold)
+    var height: CGFloat = 430
+    /// Keeps a very long title out from under the navigation bar.
+    var topRoom: CGFloat = 110
+    @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(name).font(font).tracking(-1).accessibilityAddTraits(.isHeader)
-            Text("\(when)\n\(place)").font(.body).foregroundStyle(Color(hex: 0xE6E7EA))
-        }
-        .foregroundStyle(.white)
-        .multilineTextAlignment(.leading)
-        .padding(20)
-        .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
-        .background {
-            ArtView(art).overlay {
-                LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: Color(hex: 0x08090B).opacity(0.88), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
+        content
+            .padding(.horizontal, 18)
+            .padding(.top, topRoom)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
+            .background(alignment: .top) {
+                ArtView(art)
+                    .frame(height: height - 20)
+                    .overlay {
+                        LinearGradient(colors: [.rpGround.opacity(0.75), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.4))
+                        LinearGradient(colors: [.clear, .rpGround.opacity(0.55)], startPoint: .init(x: 0.5, y: 0.25), endPoint: .init(x: 0.5, y: 0.75))
+                    }
+                    .mask { LinearGradient(stops: [.init(color: .black, location: 0.4), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+                    .visualEffect { view, box in
+                        let pull = max(box.frame(in: .scrollView).minY, 0)
+                        return view.scaleEffect(1 + pull / box.size.height, anchor: .bottom)
+                    }
             }
-        }
     }
 }
 
-// MARK: - Event card
+extension View {
+    /// Once a page has scrolled past its photo, keeps text from running under the clock.
+    func solidStatusBar(after offset: CGFloat) -> some View { modifier(SolidStatusBar(offset: offset)) }
+}
 
-struct EventCard: View {
-    let event: RPEvent
-    @EnvironmentObject private var state: AppState
+private struct SolidStatusBar: ViewModifier {
+    let offset: CGFloat
+    @State private var isPastPhoto = false
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > offset } action: { isPastPhoto = $1 }
+            .overlay(alignment: .top) {
+                Color.rpGround.frame(height: 0).background(Color.rpGround, ignoresSafeAreaEdges: .top)
+                    .opacity(isPastPhoto ? 1 : 0).animation(.easeOut(duration: 0.2), value: isPastPhoto)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+/// An event's name, as big as its length allows.
+struct BigTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ArtView(event.art)
-                .aspectRatio(3 / 2, contentMode: .fit)
-                .overlay(alignment: .topLeading) { date.padding(12) }
-                .overlay(alignment: .bottomLeading) { mine.padding(12) }
-                .clipShape(.rect(cornerRadius: 22))
-            Text(event.name).font(.title3.weight(.bold)).tracking(-0.3).padding(.top, 13)
-            Text("\(day) at \(event.time), \(event.location)").font(.subheadline).foregroundStyle(Color.rpInk3).padding(.top, 3)
-            if let seats { Text(seats).font(.subheadline).padding(.top, 3) }
-        }
-        .foregroundStyle(Color.rpInk)
-        .multilineTextAlignment(.leading)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(.rect)
-    }
-
-    private var day: String {
-        let calendar = Calendar.current
-        return calendar.isDateInToday(event.date) ? "Today" : calendar.isDateInTomorrow(event.date) ? "Tomorrow"
-            : event.date.formatted(.dateTime.weekday(.wide))
-    }
-
-    private var date: some View {
-        VStack(spacing: 1) {
-            Text(event.date, format: .dateTime.day()).font(.title2.weight(.bold)).monospacedDigit()
-            Text(event.date, format: .dateTime.month(.abbreviated)).font(.footnote).foregroundStyle(Color.rpInk2)
-        }
-        .frame(minWidth: 38)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
-        .background(Color.rpGround, in: .rect(cornerRadius: 14))
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var mine: some View {
-        switch state.plan(for: event.id) {
-        case .driving: YouLabel("You're driving")
-        case .riding(let offer, _): YouLabel("Riding with \(offer.driverName.firstName)")
-        default: EmptyView()
-        }
-    }
-
-    private var seats: String? {
-        switch state.plan(for: event.id) {
-        case .driving, .riding: return nil
-        case .asked(let offer, _): return "Waiting for \(offer.driverName.firstName) to answer"
-        case nil:
-            let cars = state.cars(for: event.id).count, open = state.openSeats(for: event.id)
-            if cars == 0 { return "Needs a driver" }
-            if open == 0 { return cars > 1 ? "All \(cars) cars are full" : "The only car is full" }
-            return "\(open.counted("seat")) open in \(cars.counted("car"))"
-        }
+        Text(text)
+            .font(.system(size: text.count > 60 ? size * 0.62 : text.count > 24 ? size * 0.78 : size, weight: .bold)).tracking(-1.2)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// A small picture beside a line of text, for history and lists.
-struct EventLine: View {
+// MARK: - Event rows
+
+/// Photo, name, a detail, and where your ride stands.
+struct EventRow: View {
     let event: RPEvent
-    let title: String
+    var title: String?
     let detail: String
-    var trailing = ""
+    var status: Status?
+
+    struct Status {
+        enum Kind { case quiet, yours, maybe, needed }
+        let text: String
+        var kind = Kind.quiet
+    }
 
     var body: some View {
         HStack(spacing: 14) {
-            ArtView(event.art).frame(width: 78, height: 54).clipShape(.rect(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
+            ArtView(event.art).frame(width: 76, height: 76).clipShape(.rect(cornerRadius: 14))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title ?? event.name).font(.headline)
                 Text(detail).font(.subheadline).foregroundStyle(Color.rpInk3)
+                if let status {
+                    HStack(spacing: 7) {
+                        if status.kind == .yours { Circle().fill(Color.rpRed).frame(width: 9, height: 9) }
+                        if status.kind == .maybe { Circle().strokeBorder(Color.rpRed, lineWidth: 2).frame(width: 9, height: 9) }
+                        Text(status.text)
+                            .fontWeight(status.kind == .yours || status.kind == .maybe ? .semibold : .regular)
+                            .foregroundStyle(status.kind == .needed ? Color.rpRed : status.kind == .quiet ? .rpInk3 : .rpInk)
+                    }
+                    .font(.subheadline)
+                }
             }
             Spacer(minLength: 0)
-            Text(trailing).font(.subheadline).foregroundStyle(Color.rpInk3).multilineTextAlignment(.trailing)
         }
         .foregroundStyle(Color.rpInk)
         .multilineTextAlignment(.leading)
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
         .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension AppState {
+    func rideStatus(for event: RPEvent) -> EventRow.Status {
+        switch plan(for: event.id) {
+        case .driving: return .init(text: "You're driving", kind: .yours)
+        case .riding(let offer, _): return .init(text: "Riding with \(offer.driverName.firstName)", kind: .yours)
+        case .asked(let offer, _): return .init(text: "Asked \(offer.driverName.firstName)", kind: .maybe)
+        case nil:
+            let cars = cars(for: event.id).count, open = openSeats(for: event.id)
+            if cars == 0 { return .init(text: "Needs a driver", kind: .needed) }
+            if open == 0 { return .init(text: cars > 1 ? "All \(cars) cars are full" : "The only car is full") }
+            return .init(text: "\(open.counted("seat")) open")
+        }
     }
 }
 
@@ -172,19 +164,23 @@ struct AskRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            PersonBadge(name: request.fromUserName)
+            Text(verbatim: request.fromUserName.initials)
+                .font(.subheadline.weight(.semibold))
+                .frame(width: 46, height: 46)
+                .background(Color.rpRaised, in: .circle)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(request.fromUserName).font(.headline)
                 Text(showsEvent ? "\(state.eventName(request.eventId)), \(request.timeAgo)" : "Asked \(request.timeAgo)")
                     .font(.subheadline).foregroundStyle(Color.rpInk3)
                 if request.status == .pending {
                     HStack(spacing: 8) {
-                        Button("Accept") { state.respond(to: request, accept: true) }.buttonStyle(.rp())
-                        Button("Decline") { state.respond(to: request, accept: false) }.buttonStyle(.rp(.line))
+                        WorkButton(title: "Accept") { await state.respond(to: request, accept: true) }
+                        WorkButton(title: "Decline", kind: .line) { await state.respond(to: request, accept: false) }
                     }
                     .padding(.top, 8)
                 } else {
-                    Text(request.status == .accepted ? "Riding with you" : "Declined").font(.subheadline.weight(.semibold))
+                    Text(request.status == .accepted ? "Riding with you" : "Declined").font(.subheadline.weight(.semibold)).padding(.top, 2)
                 }
             }
             Spacer(minLength: 0)
@@ -194,6 +190,11 @@ struct AskRow: View {
 }
 
 // MARK: - Forms
+
+extension Text {
+    /// Hint text inside an empty field, bright enough to read.
+    static func hint(_ text: String) -> Text { Text(text).foregroundStyle(Color.rpInk3) }
+}
 
 /// A label above a plain field, so the label never disappears while typing.
 struct LabeledField<Content: View>: View {
@@ -206,9 +207,9 @@ struct LabeledField<Content: View>: View {
             Text(label).font(.subheadline.weight(.semibold))
             content
                 .padding(.horizontal, 15)
-                .frame(minHeight: 50)
+                .frame(minHeight: 52)
                 .background(Color.rpSurface, in: .rect(cornerRadius: 14))
-                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(isFocused ? Color.rpYou : .rpBorder, lineWidth: isFocused ? 2 : 1) }
+                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(isFocused ? Color.rpInk : .rpBorder, lineWidth: isFocused ? 2 : 1) }
         }
     }
 }
@@ -255,10 +256,10 @@ struct ErrorNote: View {
         if let message {
             Text(message)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color(hex: 0xFFB4AC))
+                .foregroundStyle(Color.rpAlert)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(13)
-                .background(Color(hex: 0x3B1613), in: .rect(cornerRadius: 14))
+                .background(Color.rpSurface, in: .rect(cornerRadius: 14))
         }
     }
 }

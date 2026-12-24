@@ -23,14 +23,16 @@ During sign-up, every user picks one of three roles:
 | **Student Rep / Club Organizer** | After approval | Post events on behalf of clubs or organizations |
 
 ### Home Feed
-- Browse upcoming school events, each with its own artwork chosen from the event's name and kind
-- Your next ride sits at the top, with a picture of who is in which seat
-- Quick-tap any event to view full details
+- Your next ride fills the top of the screen: the event's photo, who is driving, and the route there
+- Below it, everything coming up this week, this month and later, with where your ride stands
+- Each event's photo is chosen from its name and kind
 
 ### Event Details & Rides
 - View the full event description and date
-- See every car that is going, with its open and taken seats drawn in
-- Request a seat in someone's car with one tap
+- See every car that is going, with its seats as dots: filled, open, and yours in red
+- Pick a car and slide to ask for a seat (or tap twice)
+- The route line is dashed while you wait and solid once the driver says yes
+- Add the event to your calendar
 - Register yourself as a driver and set the number of available seats and a note for riders
 
 ### Inbox
@@ -72,8 +74,9 @@ RidePool/
 ├── AppState.swift          # Global state (events, offers, requests, credits)
 ├── Models.swift            # Data models: RPUser, RPEvent, RideOffer, RideRequest, ShopItem
 ├── DesignSystem.swift      # Colours, buttons, toast, and shared text styles
-├── Components.swift        # Shared UI components (event cards, pictures, fields)
-├── CarView.swift           # The car picture with a person or empty seat in each place
+├── Components.swift        # Shared UI components (photos, event rows, fields)
+├── RouteView.swift         # The route line, the seat dots and the logo mark
+├── SlideToConfirm.swift    # Slide to ask for a seat or spend credits
 ├── MatchingService.swift   # Puts the best ride offers first
 ├── ContentView.swift       # Root tab bar
 ├── HomeView.swift          # Upcoming events feed
@@ -90,6 +93,12 @@ RidePool/
 
 ---
 
+
+## Photos
+
+Event and reward photos are from [Unsplash](https://unsplash.com/license), free to use in apps without attribution. The website uses the same set.
+
+---
 
 ## Email Domain Policy
 

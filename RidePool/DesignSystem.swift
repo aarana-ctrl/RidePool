@@ -1,8 +1,7 @@
 // DesignSystem.swift – RidePool
-// The ride out, after dark. Same colours as web/styles.css.
-// The pictures carry the colour; everything around them stays neutral.
-// School-bus yellow (rpYou) marks the person using the app and the one action
-// that gets them a seat.
+// Black, with one red. Same colours as web/styles.css.
+// Photographs carry the colour. Red is only ever you: your route, your seat,
+// and the control you slide to ask for one.
 
 import SwiftUI
 
@@ -11,24 +10,23 @@ extension Color {
         self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
 
-    static let rpInk     = Color(hex: 0xF5F5F3)
-    static let rpInk2    = Color(hex: 0xC3C5CC)   // supporting text
-    static let rpInk3    = Color(hex: 0x989BA6)   // quiet text
-    static let rpGround  = Color(hex: 0x0D0E10)
-    static let rpSurface = Color(hex: 0x17181C)
-    static let rpRaised  = Color(hex: 0x23252B)
-    static let rpLine    = Color(hex: 0x2B2D34)
-    static let rpBorder  = Color(hex: 0x6C707B)
-    static let rpYou     = Color(hex: 0xFFC01E)
-    static let rpYouInk  = Color(hex: 0x1A1300)
-    static let rpBad     = Color(hex: 0xFF8276)
+    static let rpInk     = Color.white
+    static let rpInk2    = Color(hex: 0xCFCFD5)   // supporting text
+    static let rpInk3    = Color(hex: 0xA4A4AD)   // quiet text
+    static let rpGround  = Color(hex: 0x050506)
+    static let rpSurface = Color(hex: 0x161618)
+    static let rpRaised  = Color(hex: 0x232326)
+    static let rpLine    = Color.white.opacity(0.13)
+    static let rpBorder  = Color(hex: 0x77777F)
+    static let rpRed     = Color(hex: 0xFF3322)
+    static let rpOnRed   = Color(hex: 0x160100)
+    static let rpAlert   = Color(hex: 0xFF8D80)
 }
 
 // MARK: - Buttons
 
 struct RPButtonStyle: ButtonStyle {
-    /// `seat` is only for getting or giving a seat.
-    enum Kind { case main, seat, line }
+    enum Kind { case main, line }
     var kind = Kind.main
     var isWide = false
     @Environment(\.isEnabled) private var isEnabled
@@ -36,23 +34,59 @@ struct RPButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
-            .foregroundStyle(ink)
+            .foregroundStyle(kind == .main ? Color.rpGround : .rpInk)
             .padding(.horizontal, 22)
             .frame(maxWidth: isWide ? .infinity : nil, minHeight: 48)
-            .background(fill, in: .capsule)
+            .background(kind == .main ? Color.rpInk : .rpRaised, in: .capsule)
             .contentShape(.capsule)
             .opacity(isEnabled ? 1 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.snappy(duration: 0.18), value: configuration.isPressed)
     }
-
-    private var ink: Color { switch kind { case .main: .rpGround; case .seat: .rpYouInk; case .line: .rpInk } }
-    private var fill: Color { switch kind { case .main: .rpInk; case .seat: .rpYou; case .line: .rpRaised } }
 }
 
 extension ButtonStyle where Self == RPButtonStyle {
     static func rp(_ kind: RPButtonStyle.Kind = .main, wide: Bool = false) -> RPButtonStyle {
         RPButtonStyle(kind: kind, isWide: wide)
+    }
+}
+
+/// A button that shows it's working, and shakes if it didn't work.
+struct WorkButton: View {
+    let title: String
+    var kind = RPButtonStyle.Kind.main
+    var isWide = false
+    let action: () async -> Bool
+    @State private var isWorking = false
+    @State private var failures = 0
+
+    var body: some View {
+        Button {
+            Task {
+                isWorking = true
+                if await !action() { failures += 1 }
+                isWorking = false
+            }
+        } label: {
+            Text(title)
+                .opacity(isWorking ? 0 : 1)
+                .overlay { if isWorking { ProgressView().tint(kind == .main ? .rpGround : .rpInk) } }
+        }
+        .buttonStyle(.rp(kind, wide: isWide))
+        .allowsHitTesting(!isWorking)
+        .shake(on: failures)
+    }
+}
+
+extension View {
+    func shake(on count: Int) -> some View {
+        keyframeAnimator(initialValue: 0.0, trigger: count) { $0.offset(x: $1) } keyframes: { _ in
+            LinearKeyframe(-7, duration: 0.07)
+            LinearKeyframe(6, duration: 0.09)
+            LinearKeyframe(-3, duration: 0.09)
+            SpringKeyframe(0, duration: 0.15)
+        }
+        .sensoryFeedback(.error, trigger: count)
     }
 }
 
@@ -63,28 +97,12 @@ struct SectionTitle: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).font(.title2.weight(.bold)).tracking(-0.4).accessibilityAddTraits(.isHeader)
+        Text(text).font(.title2.weight(.bold)).tracking(-0.5).accessibilityAddTraits(.isHeader)
     }
 }
 
 struct Hairline: View {
-    var color = Color.rpLine
-    var body: some View { Rectangle().fill(color).frame(height: 1) }
-}
-
-/// "You're driving", "Riding with Marcus". Always about the person using the app.
-struct YouLabel: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.rpYouInk)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color.rpYou, in: .capsule)
-    }
+    var body: some View { Rectangle().fill(Color.rpLine).frame(height: 1) }
 }
 
 struct EmptyStateView: View {
@@ -93,7 +111,7 @@ struct EmptyStateView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.title2.weight(.bold))
+            Text(title).font(.title2.weight(.bold)).tracking(-0.5)
             Text(message).foregroundStyle(Color.rpInk2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,9 +132,10 @@ extension View {
                     .padding(.vertical, 14)
                     .background(Color.rpInk, in: .rect(cornerRadius: 24))
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 70)
+                    .padding(.bottom, 84)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .id(message)
+                    .allowsHitTesting(false)
             }
         }
         .animation(.snappy(duration: 0.35), value: message)

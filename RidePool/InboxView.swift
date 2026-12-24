@@ -27,7 +27,7 @@ struct InboxView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
+                VStack(alignment: .leading, spacing: 40) {
                     if state.asks.isEmpty && news.isEmpty {
                         EmptyStateView(title: "Nothing yet",
                                        message: "When someone asks for a seat in your car, or a driver answers you, it lands here.")
@@ -35,7 +35,7 @@ struct InboxView: View {
                     if !state.asks.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
                             SectionTitle("Waiting for your answer")
-                            ForEach(state.asks) { AskRow(request: $0, showsEvent: true); Hairline() }
+                            ForEach(state.asks) { AskRow(request: $0, showsEvent: true) }
                         }
                     }
                     if !news.isEmpty {
@@ -43,14 +43,16 @@ struct InboxView: View {
                             SectionTitle("Earlier")
                             ForEach(news.prefix(20)) { item in
                                 if let event = state.event(id: item.request.eventId) {
-                                    NavigationLink(value: event) { row(item, event) }.buttonStyle(.plain)
-                                    Hairline()
+                                    NavigationLink(value: event) {
+                                        EventRow(event: event, title: item.text, detail: event.name, status: .init(text: item.request.timeAgo.capitalizedFirst))
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.vertical, 10)
                 .animation(.snappy, value: state.asks.map(\.id))
             }
@@ -58,10 +60,6 @@ struct InboxView: View {
             .navigationTitle("Inbox")
             .navigationDestination(for: RPEvent.self) { EventDetailView(event: $0) }
         }
-    }
-
-    private func row(_ item: News, _ event: RPEvent) -> some View {
-        EventLine(event: event, title: item.text, detail: "\(event.name), \(item.request.timeAgo)")
     }
 }
 

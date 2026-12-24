@@ -10,23 +10,23 @@ struct MyRidesView: View {
         let upcoming = state.trips.filter(\.event.isUpcoming)
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 40) {
                     if upcoming.isEmpty {
                         EmptyStateView(title: "No rides coming up",
                                        message: "Ask for a seat, or offer the empty ones in your car. You earn 10 credits for each person you drive.")
                     }
                     ForEach(upcoming) { trip in
-                        NavigationLink(value: trip.event) { TripRow(trip: trip) }.buttonStyle(.plain)
+                        NavigationLink(value: trip.event) { TripView(trip: trip) }.buttonStyle(.plain)
                     }
                     if !state.pastTrips.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
-                            SectionTitle("Past rides").padding(.bottom, 6)
-                            ForEach(state.pastTrips) { trip in past(trip); Hairline() }
+                            SectionTitle("Past rides").padding(.bottom, 4)
+                            ForEach(state.pastTrips) { past($0) }
                         }
-                        .padding(.top, 24)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
                 .padding(.bottom, 30)
             }
             .background(Color.rpGround)
@@ -36,63 +36,46 @@ struct MyRidesView: View {
     }
 
     private func past(_ trip: AppState.Trip) -> some View {
-        EventLine(event: trip.event, title: trip.event.name, detail: trip.event.date.formatted(date: .abbreviated, time: .omitted),
-                  trailing: trip.request != nil ? "Rode with \(trip.offer?.driverName.firstName ?? "someone")"
-                      : "Drove \(state.riders(of: trip.offer?.id ?? "").count.counted("person", "people"))")
+        EventRow(event: trip.event, detail: trip.event.date.formatted(date: .abbreviated, time: .omitted),
+                 status: .init(text: trip.request != nil ? "Rode with \(trip.offer?.driverName.firstName ?? "someone")"
+                               : "Drove \(state.riders(of: trip.offer?.id ?? "").count.counted("person", "people"))"))
     }
 }
 
-private struct TripRow: View {
+private struct TripView: View {
     let trip: AppState.Trip
     @EnvironmentObject private var state: AppState
 
-    private var hasSeat: Bool { trip.offer != nil && trip.request?.status != .declined }
+    private var plan: AppState.Plan? {
+        guard let offer = trip.offer else { return nil }
+        guard let request = trip.request else { return .driving(offer) }
+        switch request.status {
+        case .accepted: return .riding(offer, request)
+        case .pending:  return .asked(offer, request)
+        case .declined: return nil
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if hasSeat, let offer = trip.offer {
-                CarView(offer: offer, state: state).padding(18).background { BayFloor() }
+            ArtView(trip.event.art)
+                .aspectRatio(2, contentMode: .fit)
+                .clipShape(.rect(cornerRadius: 22))
+            Text(trip.event.name).font(.title2.weight(.bold)).tracking(-0.6).padding(.top, 14)
+            Text(trip.event.when).foregroundStyle(Color.rpInk2).padding(.top, 3)
+            if let plan {
+                MyRouteView(event: trip.event, plan: plan).padding(.top, 16)
             } else {
-                ArtView(trip.event.art).brightness(-0.12).frame(height: 170)
+                let open = state.openSeats(for: trip.event.id)
+                Text(trip.offer.map { "\($0.driverName.firstName) couldn't take you" } ?? "That ride was cancelled")
+                    .fontWeight(.semibold).padding(.top, 12)
+                Text(open > 0 ? "\(open.counted("other seat")) open" : "No other seats yet").foregroundStyle(Color.rpInk3)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(trip.event.name).font(.title3.weight(.bold))
-                Text(trip.event.when).foregroundStyle(Color.rpInk2)
-                if hasSeat, trip.request != nil, let notes = trip.offer?.notes, !notes.isEmpty {
-                    Text(notes).font(.subheadline).foregroundStyle(Color.rpInk3)
-                }
-                status.padding(.top, 8)
-            }
-            .padding(20)
         }
         .foregroundStyle(Color.rpInk)
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.rpSurface)
-        .clipShape(.rect(cornerRadius: 24))
         .contentShape(.rect)
-    }
-
-    @ViewBuilder private var status: some View {
-        let name = trip.offer?.driverName.firstName ?? "The driver"
-        if !hasSeat {
-            let open = state.openSeats(for: trip.event.id)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(trip.offer == nil ? "That ride was cancelled" : "\(name) couldn't take you").bold().foregroundStyle(Color.rpBad)
-                Text(open > 0 ? "\(open.counted("other seat")) open" : "No other seats yet").foregroundStyle(Color.rpInk2)
-            }
-        } else if trip.request == nil, let offer = trip.offer {
-            let waiting = state.riders(of: offer.id).count { $0.status == .pending }
-            HStack(spacing: 10) {
-                YouLabel("You're driving")
-                Text(waiting > 0 ? "\(waiting) waiting for an answer" : "\(offer.seatsAvailable.counted("seat")) open")
-                    .font(.subheadline).foregroundStyle(Color.rpInk3)
-            }
-        } else if trip.request?.status == .accepted {
-            YouLabel("Riding with \(name)")
-        } else {
-            Text("Waiting for \(name) to answer").bold()
-        }
     }
 }
 

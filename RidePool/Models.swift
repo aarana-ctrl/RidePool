@@ -62,21 +62,25 @@ struct RPUser: Identifiable, Equatable {
 /// now comes from EventArt.
 enum EventColorTheme: String { case warm, cool, hero, green }
 
-// MARK: - Event pictures
+// MARK: - Event photos
 
 /// Chosen from the event's name first, then its kind. Keep in sync with
-/// ART_BY_NAME and ART_BY_KIND in web/art.js.
+/// ART_BY_NAME and ART_BY_KIND in web/art.js. The photos come from Unsplash (free licence).
 enum EventArt {
     private static let byName: [(words: String, art: [String])] = [
         ("swim|pool|water polo|diving", ["Swim"]),
         ("\\bski|snow|sled", ["Snow"]),
         ("basketball|volleyball|hoops|gym", ["Court"]),
         ("bonfire|beach|camp(fire|ing|out)", ["Bonfire"]),
-        ("food bank|toy drive|clothing drive|donat|volunteer", ["Boxes"]),
+        ("food bank|toy drive|clothing drive|donat|volunteer", ["Produce"]),
+        ("robot|engineer|maker|build night", ["Robotics"]),
+        ("science|chemistry|biology|\\blab\\b", ["Lab"]),
+        ("audition|musical|theat|drama|\\bplay\\b|improv", ["Curtain"]),
+        ("choir|concert|band|orchestra|open mic", ["Stage"]),
     ]
     private static let byKind: [String: [String]] = [
-        "Sports": ["Track"], "Exhibition": ["Gallery"], "Dance": ["Disco"], "Cultural": ["Lanterns"], "Arts": ["Stage", "Stage2"],
-        "Food": ["Donuts"], "Tech": ["Circuit", "Circuit2"], "Academic": ["Books", "Books2"], "Social": ["Bulbs"], "Club": ["Bulbs"],
+        "Sports": ["Floodlights"], "Exhibition": ["Gallery"], "Dance": ["Disco"], "Cultural": ["Lanterns"], "Arts": ["Stage", "Curtain"],
+        "Food": ["Food"], "Tech": ["Code"], "Academic": ["Books"], "Social": ["Lights"], "Club": ["Lights"],
     ]
 
     static func asset(name: String, tags: [String]) -> String {
@@ -113,6 +117,14 @@ struct RPEvent: Identifiable, Hashable {
 
     var time: String { date.formatted(date: .omitted, time: .shortened) }
     var when: String { Self.when(date) }
+    /// "Today", "Tomorrow", "Saturday", then "Sat, January 9"
+    var day: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInTomorrow(date) { return "Tomorrow" }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: .now), to: date).day ?? 0
+        return date.formatted((0..<7).contains(days) ? .dateTime.weekday(.wide) : .dateTime.weekday(.abbreviated).month(.wide).day())
+    }
 
     /// "Tonight at 7:00 PM", "Tomorrow at 5:30 PM", "Saturday, December 26 at 8:00 PM"
     static func when(_ date: Date) -> String {

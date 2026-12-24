@@ -1,6 +1,8 @@
 // EventDetailView.swift – RidePool
-// The event's picture, then the cars going to it.
+// The event's photo, your ride if you have one, and the cars going.
 
+import EventKit
+import EventKitUI
 import SwiftUI
 
 struct EventDetailView: View {
@@ -8,146 +10,165 @@ struct EventDetailView: View {
     @EnvironmentObject private var state: AppState
     @State private var isOffering = false
     @State private var isCancelling = false
+    @State private var isAddingToCalendar = false
+    @State private var pick: String?            // the car chosen in the list
+    @State private var asking: RideOffer?       // keeps the slider up while it finishes
 
     var body: some View {
-        let mine = state.myOffer(for: event.id)
-        let cars = state.cars(for: event.id)
+        let plan = state.plan(for: event.id)
+        let cars = state.cars(for: event.id).filter { $0.id != plan?.offer.id }
+        let free = plan == nil && event.isUpcoming ? cars.filter { $0.seatsAvailable > 0 && state.request(for: $0.id) == nil } : []
+        let chosen = asking ?? free.first { $0.id == pick } ?? free.first
+
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                PosterView(name: event.name, when: event.when, place: event.location,
-                           art: event.art, height: 440)
-                VStack(alignment: .leading, spacing: 28) {
-                    if let mine { myCar(mine) }
-                    if mine == nil && cars.isEmpty && event.isUpcoming { needsDriver } else { otherCars(cars, isDriving: mine != nil) }
-                    if !event.description.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            SectionTitle("About")
-                            Text(event.description).foregroundStyle(Color.rpInk2)
-                        }
+            VStack(alignment: .leading, spacing: 34) {
+                PhotoHeader(art: event.art, height: 400) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        BigTitle(event.name)
+                        Text("\(event.when)\n\(event.location)").foregroundStyle(Color.rpInk2)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 20)
-                .padding(.bottom, 20)
+                VStack(alignment: .leading, spacing: 40) {
+                    if let plan { yourRide(plan) }
+                    if cars.isEmpty && plan == nil && event.isUpcoming { needsDriver }
+                    if !cars.isEmpty { carList(cars, free: free, chosen: chosen, plan: plan) }
+                    if !event.description.isEmpty || plan == nil { about(showsCalendar: plan == nil && event.isUpcoming) }
+                }
+                .padding(.horizontal, 18)
             }
+            .padding(.bottom, 30)
         }
         .ignoresSafeArea(edges: .top)
+        .solidStatusBar(after: 200)
         .background(Color.rpGround)
         .foregroundStyle(Color.rpInk)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) { if let chosen { slider(chosen) } }
         .sheet(isPresented: $isOffering) { OfferSheet(event: event) }
+        .sheet(isPresented: $isAddingToCalendar) { CalendarSheet(event: event).ignoresSafeArea() }
     }
 
-    private var canOffer: Bool { event.isUpcoming && state.plan(for: event.id) == nil }
+    // MARK: - Asking
 
-    // MARK: - My car
+    private func slider(_ offer: RideOffer) -> some View {
+        let name = offer.driverName.firstName
+        return SlideToConfirm(label: "Slide to ask \(name)", done: "\(name) has your request", spoken: "Ask \(name) for a seat") {
+            asking = offer
+            let worked = await state.requestRide(offer: offer)
+            if !worked { asking = nil }
+            return worked
+        } finished: {
+            withAnimation(.snappy) { asking = nil }
+        }
+        .id(offer.id)
+        .padding(.horizontal, 18)
+        .padding(.top, 26)
+        .padding(.bottom, 6)
+        .background { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .rpGround, location: 0.45)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
 
-    private func myCar(_ offer: RideOffer) -> some View {
-        let riders = state.riders(of: offer.id)
-        let waiting = riders.filter { $0.status == .pending }
-        return VStack(alignment: .leading, spacing: 0) {
-            CarView(offer: offer, state: state).padding(20).background { BayFloor() }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(event.isUpcoming ? "You're driving" : "You drove").font(.title2.weight(.bold))
-                if !offer.notes.isEmpty { Text(offer.notes).foregroundStyle(Color.rpInk2).padding(.top, 4) }
-                Text(offer.seatsAvailable > 0 ? "\(offer.seatsAvailable.counted("seat")) still open"
-                     : waiting.isEmpty ? "Every seat is taken" : "Every seat is asked for")
-                    .font(.subheadline).foregroundStyle(Color.rpInk3).padding(.top, 4)
-                ForEach(waiting + riders.filter { $0.status == .accepted }) { rider in
-                    Hairline().padding(.top, rider.id == (waiting.first ?? riders.first)?.id ? 16 : 0)
-                    AskRow(request: rider)
-                }
-                if event.isUpcoming {
+    // MARK: - Your ride
+
+    private func yourRide(_ plan: AppState.Plan) -> some View {
+        let offer = plan.offer
+        let riders = plan.isDriving ? state.riders(of: offer.id) : []
+        let sorted = riders.filter { $0.status == .pending } + riders.filter { $0.status == .accepted }
+        return VStack(alignment: .leading, spacing: 16) {
+            MyRouteView(event: event, plan: plan, showsWholeNote: true)
+            HStack(spacing: 10) {
+                SeatDots(seats: state.seats(in: offer))
+                Text(offer.seatsAvailable > 0 ? "\(offer.seatsAvailable.counted("seat")) open" : "Every seat is taken")
+                    .foregroundStyle(Color.rpInk3).accessibilityHidden(true)
+            }
+            if !sorted.isEmpty {
+                VStack(spacing: 0) { ForEach(sorted) { Hairline(); AskRow(request: $0) } }.padding(.top, 6)
+            }
+            if event.isUpcoming {
+                Button("Add to calendar") { isAddingToCalendar = true }
+                    .buttonStyle(.rp(plan.isSettled && !plan.isDriving ? .main : .line, wide: true)).padding(.top, 6)
+                if plan.isDriving {
                     Button("I can't drive any more") { isCancelling = true }
-                        .buttonStyle(.rp(.line, wide: true))
-                        .padding(.top, 14)
-                        .confirmationDialog(riders.isEmpty ? "Take your car off the list?"
-                                            : "This cancels on \(riders.count.counted("rider")).",
+                        .font(.subheadline).foregroundStyle(Color.rpInk3)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .confirmationDialog(riders.isEmpty ? "Take your car off the list?" : "This cancels on \(riders.count.counted("rider")).",
                                             isPresented: $isCancelling, titleVisibility: .visible) {
-                            Button("Cancel my car", role: .destructive) { state.removeMyOffer(for: event.id) }
+                            Button("Cancel my car", role: .destructive) { Task { _ = await state.removeMyOffer(for: event.id) } }
                             Button("Keep driving", role: .cancel) {}
                         }
                 }
             }
-            .padding(20)
         }
-        .background(Color.rpSurface)
-        .clipShape(.rect(cornerRadius: 24))
     }
 
     private var needsDriver: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            CarView(seats: Seat.row([], total: 3), driverIsYou: true, paint: CarPaint.index(for: state.currentUser.uid))
-                .padding(20).background { BayFloor() }
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Nobody is driving yet. Can you?").font(.title2.weight(.bold))
-                Button("Offer seats in your car") { isOffering = true }.buttonStyle(.rp(.seat, wide: true))
-            }
-            .padding(20)
+        VStack(alignment: .leading, spacing: 16) {
+            SectionTitle("Nobody is driving yet. Can you?")
+            Button("Offer seats in your car") { isOffering = true }.buttonStyle(.rp(wide: true))
         }
-        .background(Color.rpSurface)
-        .clipShape(.rect(cornerRadius: 24))
     }
 
-    // MARK: - Other cars
+    // MARK: - Cars going
 
-    private func otherCars(_ cars: [RideOffer], isDriving: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private func carList(_ cars: [RideOffer], free: [RideOffer], chosen: RideOffer?, plan: AppState.Plan?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(isDriving ? "Other cars going" : event.isUpcoming ? "Cars going" : "Cars that went").font(.title2.weight(.bold)).tracking(-0.4)
+                SectionTitle(plan != nil ? "Other cars" : event.isUpcoming ? "Cars going" : "Cars that went")
                 Spacer()
-                if canOffer { Button("Offer a ride") { isOffering = true }.buttonStyle(.rp(.line)) }
+                if plan == nil && event.isUpcoming { Button("Offer a ride") { isOffering = true }.buttonStyle(.rp(.line)) }
             }
-            if cars.isEmpty {
-                Text(event.isUpcoming ? "You're the only one driving so far." : isDriving ? "Yours was the only car." : "Nobody offered a ride to this one.")
-                    .foregroundStyle(Color.rpInk3)
-            }
+            .padding(.bottom, 12)
             ForEach(cars) { offer in
-                RideRow(offer: offer, event: event)
+                Hairline()
+                if free.contains(where: { $0.id == offer.id }) {
+                    Button { pick = offer.id } label: { CarRow(offer: offer, isChosen: offer.id == chosen?.id) }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(offer.id == chosen?.id ? .isSelected : [])
+                } else {
+                    CarRow(offer: offer, isChosen: free.isEmpty)
+                }
+            }
+            if free.isEmpty && plan == nil && event.isUpcoming && asking == nil {
+                Text("No seats left right now. If you have a car, you could offer one.").foregroundStyle(Color.rpInk2).padding(.top, 14)
+            }
+        }
+        .sensoryFeedback(.selection, trigger: pick)
+    }
+
+    private func about(showsCalendar: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle("About")
+            Text(event.description.isEmpty ? "No details yet." : event.description).foregroundStyle(Color.rpInk2)
+            if showsCalendar {
+                Button("Add to calendar") { isAddingToCalendar = true }.buttonStyle(.rp(.line)).padding(.top, 10)
             }
         }
     }
 }
 
-// MARK: - One car
-
-private struct RideRow: View {
+private struct CarRow: View {
     let offer: RideOffer
-    let event: RPEvent
+    let isChosen: Bool
     @EnvironmentObject private var state: AppState
 
     var body: some View {
-        let mine = state.request(for: offer.id)
-        let isFull = offer.seatsAvailable == 0 && (mine == nil || mine?.status == .declined)
-        VStack(alignment: .leading, spacing: 0) {
-            CarView(offer: offer, state: state)
-                .saturation(isFull ? 0.35 : 1).brightness(isFull ? -0.12 : 0)
-                .padding(18).background { BayFloor() }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(offer.driverName).font(.title3.weight(.bold))
-                if !offer.notes.isEmpty { Text(offer.notes).foregroundStyle(Color.rpInk2) }
-                Text(offer.seatsAvailable > 0 ? "\(offer.seatsAvailable) of \(offer.totalSeats.counted("seat")) open" : "Every seat is taken")
+        HStack(spacing: 18) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(offer.driverName).font(.headline).foregroundStyle(isChosen ? Color.rpInk : .rpInk3)
+                if !offer.notes.isEmpty { Text(offer.notes).font(.subheadline).foregroundStyle(Color.rpInk3) }
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 4) {
+                SeatDots(seats: state.seats(in: offer)).compositingGroup().opacity(isChosen ? 1 : 0.55)
+                Text(state.request(for: offer.id)?.status == .declined ? "Couldn't take you" : offer.seatsAvailable > 0 ? "\(offer.seatsAvailable) open" : "Full")
                     .font(.subheadline).foregroundStyle(Color.rpInk3)
-                if event.isUpcoming { action(mine).padding(.top, 10) }
-            }
-            .padding(20)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.rpSurface)
-        .clipShape(.rect(cornerRadius: 24))
-    }
-
-    @ViewBuilder private func action(_ mine: RideRequest?) -> some View {
-        let name = offer.driverName.firstName
-        switch mine?.status {
-        case .accepted: YouLabel("You're riding with \(name)")
-        case .pending:  Text("Waiting for \(name) to answer").bold()
-        case .declined: Text("\(name) couldn't take you").bold().foregroundStyle(Color.rpBad)
-        case nil:
-            if offer.seatsAvailable > 0, state.plan(for: event.id) == nil {
-                Button("Ask for a seat") { state.requestRide(offer: offer) }.buttonStyle(.rp(.seat, wide: true))
             }
         }
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, 15)
+        .contentShape(.rect)
+        .animation(.easeOut(duration: 0.2), value: isChosen)
     }
 }
 
@@ -159,22 +180,20 @@ private struct OfferSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var seats = 3
     @State private var note = ""
+    @FocusState private var isWriting: Bool
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    CarView(seats: Seat.row([], total: seats), driverIsYou: true, paint: CarPaint.index(for: state.currentUser.uid))
-                        .padding(18).background { BayFloor() }
-                        .clipShape(.rect(cornerRadius: 24))
+                VStack(alignment: .leading, spacing: 26) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("How many people can you take?").font(.subheadline.weight(.semibold))
                         HStack(spacing: 8) {
                             ForEach(1...5, id: \.self) { n in
                                 Button { seats = n } label: {
-                                    Text("\(n)").font(.headline).frame(maxWidth: .infinity, minHeight: 48)
-                                        .foregroundStyle(n == seats ? Color.rpYouInk : .rpInk)
-                                        .background(n == seats ? Color.rpYou : .rpRaised, in: .rect(cornerRadius: 14))
+                                    Text("\(n)").font(.headline).frame(maxWidth: .infinity, minHeight: 52)
+                                        .foregroundStyle(n == seats ? Color.rpGround : .rpInk)
+                                        .background(n == seats ? Color.rpInk : .rpRaised, in: .rect(cornerRadius: 14))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(n.counted("seat"))
@@ -183,14 +202,16 @@ private struct OfferSheet: View {
                         }
                         .sensoryFeedback(.selection, trigger: seats)
                     }
-                    LabeledField(label: "Where and when you're leaving") {
-                        TextField("Student lot, 6:15", text: $note)
+                    LabeledField(label: "Where and when you're leaving", isFocused: isWriting) {
+                        TextField("Leaving", text: $note, prompt: .hint("Student lot, 6:15")).focused($isWriting).submitLabel(.done)
                     }
-                    Button("Offer \(seats.counted("seat"))") {
-                        state.registerAsDriver(eventId: event.id, seats: seats, notes: note.trimmingCharacters(in: .whitespacesAndNewlines))
-                        dismiss()
+                    RouteView(from: .init(title: "You", detail: note.isEmpty ? "Your pickup note" : note),
+                              to: .init(title: event.location, detail: event.time), isSure: false)
+                    WorkButton(title: "Offer \(seats.counted("seat"))", isWide: true) {
+                        let worked = await state.registerAsDriver(eventId: event.id, seats: seats, notes: note.trimmingCharacters(in: .whitespacesAndNewlines))
+                        if worked { dismiss() }
+                        return worked
                     }
-                    .buttonStyle(.rp(.seat, wide: true))
                 }
                 .padding(20)
             }
@@ -200,6 +221,38 @@ private struct OfferSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
         }
+        .toastOverlay(message: state.toastMessage)
+    }
+}
+
+// MARK: - Calendar
+
+/// Apple's own "New Event" sheet, filled in. It needs no calendar permission.
+private struct CalendarSheet: UIViewControllerRepresentable {
+    let event: RPEvent
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> EKEventEditViewController {
+        let store = EKEventStore(), entry = EKEvent(eventStore: store)
+        entry.title = event.name
+        entry.location = event.location
+        entry.notes = event.description
+        entry.startDate = event.date
+        entry.endDate = event.date.addingTimeInterval(2 * 3600)
+        let sheet = EKEventEditViewController()
+        sheet.eventStore = store
+        sheet.event = entry
+        sheet.editViewDelegate = context.coordinator
+        return sheet
+    }
+
+    func updateUIViewController(_ sheet: EKEventEditViewController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator { dismiss() } }
+
+    final class Coordinator: NSObject, EKEventEditViewDelegate {
+        let close: () -> Void
+        init(close: @escaping () -> Void) { self.close = close }
+        func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) { close() }
     }
 }
 

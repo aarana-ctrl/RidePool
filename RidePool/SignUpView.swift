@@ -15,18 +15,18 @@ struct SignUpView: View {
     var body: some View {
         Form {
             Section("About you") {
-                TextField("Full name", text: $name).textContentType(.name)
-                TextField("School", text: $school).textContentType(.organizationName)
+                TextField("Full name", text: $name, prompt: .hint("Full name")).textContentType(.name)
+                TextField("School", text: $school, prompt: .hint("School")).textContentType(.organizationName)
                 YearPicker(year: $year)
             }
             Section {
-                TextField("School email", text: $email)
+                TextField("School email", text: $email, prompt: .hint("School email"))
                     .keyboardType(.emailAddress)
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                SecureField("Password", text: $password).textContentType(.newPassword)
-                SecureField("Password again", text: $confirm).textContentType(.newPassword)
+                SecureField("Password", text: $password, prompt: .hint("Password")).textContentType(.newPassword)
+                SecureField("Password again", text: $confirm, prompt: .hint("Password again")).textContentType(.newPassword)
             } header: { Text("Signing in") } footer: {
                 Text(!confirm.isEmpty && password != confirm ? "The passwords don't match yet."
                      : "Use your school email, and at least 6 characters for the password.")
