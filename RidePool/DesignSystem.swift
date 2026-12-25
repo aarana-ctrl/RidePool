@@ -23,10 +23,15 @@ extension Color {
     static let rpAlert   = Color(hex: 0xFF8D80)
 }
 
+extension CGFloat {
+    /// Space between the content and the sides of the screen.
+    static let gutter: CGFloat = 26
+}
+
 // MARK: - Buttons
 
 struct RPButtonStyle: ButtonStyle {
-    enum Kind { case main, line }
+    enum Kind { case main, line, quiet }
     var kind = Kind.main
     var isWide = false
     @Environment(\.isEnabled) private var isEnabled
@@ -34,10 +39,10 @@ struct RPButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
-            .foregroundStyle(kind == .main ? Color.rpGround : .rpInk)
-            .padding(.horizontal, 22)
-            .frame(maxWidth: isWide ? .infinity : nil, minHeight: 48)
-            .background(kind == .main ? Color.rpInk : .rpRaised, in: .capsule)
+            .foregroundStyle(kind == .main ? Color.rpGround : kind == .line ? .rpInk : .rpInk3)
+            .padding(.horizontal, kind == .quiet && !isWide ? 0 : 26)
+            .frame(maxWidth: isWide ? .infinity : nil, minHeight: 52)
+            .background(kind == .main ? Color.rpInk : kind == .line ? .rpRaised : .clear, in: .capsule)
             .contentShape(.capsule)
             .opacity(isEnabled ? 1 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -110,7 +115,7 @@ struct EmptyStateView: View {
     let message: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title2.weight(.bold)).tracking(-0.5)
             Text(message).foregroundStyle(Color.rpInk2)
         }

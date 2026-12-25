@@ -24,32 +24,31 @@ During sign-up, every user picks one of three roles:
 
 ### Home Feed
 - Your next ride fills the top of the screen: the event's photo, who is driving, and the route there
-- Below it, everything coming up this week, this month and later, with where your ride stands
+- Below it, the next four events. "See all events" opens the full list, with search and filters
 - Each event's photo is chosen from its name and kind
 
 ### Event Details & Rides
 - View the full event description and date
-- See every car that is going, with its seats as dots: filled, open, and yours in red
-- Pick a car and slide to ask for a seat (or tap twice)
+- See the cars that still have room, pick one, and slide to ask for a seat (or tap twice)
 - The route line is dashed while you wait and solid once the driver says yes
 - Add the event to your calendar
 - Register yourself as a driver and set the number of available seats and a note for riders
 
 ### Inbox
-- Receive ride requests when another user wants a seat in your car
-- Accept or decline requests directly from the Inbox tab
+- Accept or decline people who want a seat in your car
+- See what drivers answered when you asked
 - Accepting a request awards you credits
 
 ### My Rides
-- View all your upcoming drives (as a driver) and outgoing ride requests (as a passenger)
-- Track the status of each request — Pending, Accepted, or Declined
+- Your next ride with its route, then the ones after it, as a driver or a passenger
+- Past rides are behind a button
 
 ### Credits & Rewards Shop
 - Earn credits every time you accept a rider
 - Spend credits in the Rewards Shop on items like school hoodies, gift cards, sticker packs, and more
 
 ### Profile
-- View your name, school, year, role, and current credit balance
+- View your name, school and year, and how many people you've driven
 - Sign out from the profile tab
 
 ---

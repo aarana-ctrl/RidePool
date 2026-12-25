@@ -16,34 +16,42 @@ struct EventDetailView: View {
 
     var body: some View {
         let plan = state.plan(for: event.id)
-        let cars = state.cars(for: event.id).filter { $0.id != plan?.offer.id }
-        let free = plan == nil && event.isUpcoming ? cars.filter { $0.seatsAvailable > 0 && state.request(for: $0.id) == nil } : []
+        // Only cars you could still get into. Once you have a ride, none.
+        let free = plan == nil && event.isUpcoming || asking != nil
+            ? state.cars(for: event.id).filter { $0.seatsAvailable > 0 && state.request(for: $0.id) == nil || $0.id == asking?.id } : []
         let chosen = asking ?? free.first { $0.id == pick } ?? free.first
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 34) {
-                PhotoHeader(art: event.art, height: 400) {
-                    VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 48) {
+                PhotoHeader(art: event.art, height: 460) {
+                    VStack(alignment: .leading, spacing: 12) {
                         BigTitle(event.name)
-                        Text("\(event.when)\n\(event.location)").foregroundStyle(Color.rpInk2)
+                        Text(plan == nil ? "\(event.when)\n\(event.location)" : event.when).foregroundStyle(Color.rpInk2).lineSpacing(5)
                     }
                 }
-                VStack(alignment: .leading, spacing: 40) {
-                    if let plan { yourRide(plan) }
-                    if cars.isEmpty && plan == nil && event.isUpcoming { needsDriver }
-                    if !cars.isEmpty { carList(cars, free: free, chosen: chosen, plan: plan) }
-                    if !event.description.isEmpty || plan == nil { about(showsCalendar: plan == nil && event.isUpcoming) }
+                VStack(alignment: .leading, spacing: 60) {
+                    if let plan, asking == nil { yourRide(plan) }
+                    if !free.isEmpty { carList(free, chosen: chosen) } else if plan == nil && event.isUpcoming { noSeats }
+                    if !event.description.isEmpty { about }
+                    if !free.isEmpty && asking == nil {
+                        Button("Offer a ride instead") { isOffering = true }.buttonStyle(.rp(.quiet))
+                    }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, .gutter)
             }
-            .padding(.bottom, 30)
+            .padding(.bottom, 48)
         }
         .ignoresSafeArea(edges: .top)
-        .solidStatusBar(after: 200)
+        .solidStatusBar(after: 260)
         .background(Color.rpGround)
         .foregroundStyle(Color.rpInk)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            if event.isUpcoming {
+                ToolbarItem { Button("Add to calendar", systemImage: "calendar.badge.plus") { isAddingToCalendar = true } }
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { if let chosen { slider(chosen) } }
         .sheet(isPresented: $isOffering) { OfferSheet(event: event) }
         .sheet(isPresented: $isAddingToCalendar) { CalendarSheet(event: event).ignoresSafeArea() }
@@ -62,9 +70,9 @@ struct EventDetailView: View {
             withAnimation(.snappy) { asking = nil }
         }
         .id(offer.id)
-        .padding(.horizontal, 18)
-        .padding(.top, 26)
-        .padding(.bottom, 6)
+        .padding(.horizontal, .gutter)
+        .padding(.top, 40)
+        .padding(.bottom, 10)
         .background { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .rpGround, location: 0.45)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
@@ -75,23 +83,18 @@ struct EventDetailView: View {
         let offer = plan.offer
         let riders = plan.isDriving ? state.riders(of: offer.id) : []
         let sorted = riders.filter { $0.status == .pending } + riders.filter { $0.status == .accepted }
-        return VStack(alignment: .leading, spacing: 16) {
-            MyRouteView(event: event, plan: plan, showsWholeNote: true)
-            HStack(spacing: 10) {
-                SeatDots(seats: state.seats(in: offer))
-                Text(offer.seatsAvailable > 0 ? "\(offer.seatsAvailable.counted("seat")) open" : "Every seat is taken")
-                    .foregroundStyle(Color.rpInk3).accessibilityHidden(true)
-            }
-            if !sorted.isEmpty {
-                VStack(spacing: 0) { ForEach(sorted) { Hairline(); AskRow(request: $0) } }.padding(.top, 6)
-            }
-            if event.isUpcoming {
-                Button("Add to calendar") { isAddingToCalendar = true }
-                    .buttonStyle(.rp(plan.isSettled && !plan.isDriving ? .main : .line, wide: true)).padding(.top, 6)
-                if plan.isDriving {
+        return VStack(alignment: .leading, spacing: 40) {
+            MyRouteView(event: event, plan: plan, showsNote: true)
+            if plan.isDriving {
+                HStack(spacing: 14) {
+                    SeatDots(seats: state.seats(in: offer))
+                    Text(offer.seatsAvailable > 0 ? "\(offer.seatsAvailable.counted("seat")) open" : "Every seat is taken")
+                        .foregroundStyle(Color.rpInk3).accessibilityHidden(true)
+                }
+                ForEach(sorted) { AskRow(request: $0) }
+                if event.isUpcoming {
                     Button("I can't drive any more") { isCancelling = true }
-                        .font(.subheadline).foregroundStyle(Color.rpInk3)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .buttonStyle(.rp(.quiet))
                         .confirmationDialog(riders.isEmpty ? "Take your car off the list?" : "This cancels on \(riders.count.counted("rider")).",
                                             isPresented: $isCancelling, titleVisibility: .visible) {
                             Button("Cancel my car", role: .destructive) { Task { _ = await state.removeMyOffer(for: event.id) } }
@@ -102,47 +105,36 @@ struct EventDetailView: View {
         }
     }
 
-    private var needsDriver: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SectionTitle("Nobody is driving yet. Can you?")
-            Button("Offer seats in your car") { isOffering = true }.buttonStyle(.rp(wide: true))
-        }
-    }
-
     // MARK: - Cars going
 
-    private func carList(_ cars: [RideOffer], free: [RideOffer], chosen: RideOffer?, plan: AppState.Plan?) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                SectionTitle(plan != nil ? "Other cars" : event.isUpcoming ? "Cars going" : "Cars that went")
-                Spacer()
-                if plan == nil && event.isUpcoming { Button("Offer a ride") { isOffering = true }.buttonStyle(.rp(.line)) }
-            }
-            .padding(.bottom, 12)
-            ForEach(cars) { offer in
-                Hairline()
-                if free.contains(where: { $0.id == offer.id }) {
+    private func carList(_ cars: [RideOffer], chosen: RideOffer?) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionTitle("Who's driving")
+            VStack(spacing: 0) {
+                ForEach(cars) { offer in
                     Button { pick = offer.id } label: { CarRow(offer: offer, isChosen: offer.id == chosen?.id) }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(offer.id == chosen?.id ? .isSelected : [])
-                } else {
-                    CarRow(offer: offer, isChosen: free.isEmpty)
                 }
-            }
-            if free.isEmpty && plan == nil && event.isUpcoming && asking == nil {
-                Text("No seats left right now. If you have a car, you could offer one.").foregroundStyle(Color.rpInk2).padding(.top, 14)
             }
         }
         .sensoryFeedback(.selection, trigger: pick)
     }
 
-    private func about(showsCalendar: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    /// No car, or none with room.
+    private var noSeats: some View {
+        let cars = state.cars(for: event.id)
+        let declined = cars.first { state.request(for: $0.id)?.status == .declined }
+        return VStack(alignment: .leading, spacing: 28) {
+            SectionTitle(cars.isEmpty ? "Nobody is driving yet" : declined.map { "\($0.driverName.firstName) couldn't take you" } ?? "Every car is full")
+            Button("Offer a ride") { isOffering = true }.buttonStyle(.rp(wide: true))
+        }
+    }
+
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 16) {
             SectionTitle("About")
-            Text(event.description.isEmpty ? "No details yet." : event.description).foregroundStyle(Color.rpInk2)
-            if showsCalendar {
-                Button("Add to calendar") { isAddingToCalendar = true }.buttonStyle(.rp(.line)).padding(.top, 10)
-            }
+            Text(event.description).foregroundStyle(Color.rpInk2).lineSpacing(5)
         }
     }
 }
@@ -150,23 +142,18 @@ struct EventDetailView: View {
 private struct CarRow: View {
     let offer: RideOffer
     let isChosen: Bool
-    @EnvironmentObject private var state: AppState
 
     var body: some View {
-        HStack(spacing: 18) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 24) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(offer.driverName).font(.headline).foregroundStyle(isChosen ? Color.rpInk : .rpInk3)
-                if !offer.notes.isEmpty { Text(offer.notes).font(.subheadline).foregroundStyle(Color.rpInk3) }
+                if !offer.notes.isEmpty { Text(offer.notes).font(.subheadline).foregroundStyle(Color.rpInk3).lineLimit(2) }
             }
             Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 4) {
-                SeatDots(seats: state.seats(in: offer)).compositingGroup().opacity(isChosen ? 1 : 0.55)
-                Text(state.request(for: offer.id)?.status == .declined ? "Couldn't take you" : offer.seatsAvailable > 0 ? "\(offer.seatsAvailable) open" : "Full")
-                    .font(.subheadline).foregroundStyle(Color.rpInk3)
-            }
+            Text("\(offer.seatsAvailable) open").foregroundStyle(isChosen ? Color.rpInk : .rpInk3)
         }
         .multilineTextAlignment(.leading)
-        .padding(.vertical, 15)
+        .padding(.vertical, 18)
         .contentShape(.rect)
         .animation(.easeOut(duration: 0.2), value: isChosen)
     }
@@ -185,8 +172,8 @@ private struct OfferSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 40) {
+                    VStack(alignment: .leading, spacing: 14) {
                         Text("How many people can you take?").font(.subheadline.weight(.semibold))
                         HStack(spacing: 8) {
                             ForEach(1...5, id: \.self) { n in
@@ -205,15 +192,14 @@ private struct OfferSheet: View {
                     LabeledField(label: "Where and when you're leaving", isFocused: isWriting) {
                         TextField("Leaving", text: $note, prompt: .hint("Student lot, 6:15")).focused($isWriting).submitLabel(.done)
                     }
-                    RouteView(from: .init(title: "You", detail: note.isEmpty ? "Your pickup note" : note),
-                              to: .init(title: event.location, detail: event.time), isSure: false)
                     WorkButton(title: "Offer \(seats.counted("seat"))", isWide: true) {
                         let worked = await state.registerAsDriver(eventId: event.id, seats: seats, notes: note.trimmingCharacters(in: .whitespacesAndNewlines))
                         if worked { dismiss() }
                         return worked
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, .gutter)
+                .padding(.vertical, 28)
             }
             .background(Color.rpGround)
             .foregroundStyle(Color.rpInk)
@@ -221,6 +207,7 @@ private struct OfferSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
         }
+        .presentationDetents([.medium, .large])
         .toastOverlay(message: state.toastMessage)
     }
 }

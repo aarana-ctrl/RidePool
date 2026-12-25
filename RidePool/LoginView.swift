@@ -17,7 +17,7 @@ struct LoginView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     TrailsView()
-                    form.padding(.horizontal, 24).padding(.bottom, 30)
+                    form.padding(.horizontal, .gutter).padding(.bottom, 48)
                 }
             }
             .ignoresSafeArea(edges: .top)
@@ -36,7 +36,7 @@ struct LoginView: View {
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 26) {
             HStack(spacing: 9) {
                 RouteMark(size: 28)
                 Text("RidePool").font(.title3.weight(.bold))
@@ -125,7 +125,7 @@ private struct TrailsView: View {
                 GeometryReader { box in Rectangle().frame(width: isShown || reduceMotion ? box.size.width : 0) }
             }
             .animation(.timingCurve(0.77, 0, 0.175, 1, duration: 1.5), value: isShown)
-            .frame(height: 380)
+            .frame(height: 290)
             .mask { LinearGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
             .accessibilityHidden(true)
             .onAppear { isShown = true }

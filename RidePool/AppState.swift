@@ -148,15 +148,13 @@ class AppState: ObservableObject {
         return all.filter { $0.status == .accepted } + all.filter { $0.status == .pending }
     }
 
-    /// Who is in each seat. Other riders are private, so only the driver sees who's asking.
+    /// How many people I actually took.
+    func driven(in offer: RideOffer?) -> Int { riders(of: offer?.id ?? "").count { $0.status == .accepted } }
+
+    /// Who is in each seat of my own car.
     func seats(in offer: RideOffer) -> [Seat] {
         let filled = offer.totalSeats - offer.seatsAvailable
-        var seats: [Seat] = []
-        if offer.driverUid == currentUser.uid {
-            seats = riders(of: offer.id).map { $0.status == .accepted ? .taken : .asking }
-        } else if let mine = request(for: offer.id), mine.status != .declined {
-            seats = [mine.status == .accepted ? .you : .youWaiting]
-        }
+        var seats: [Seat] = riders(of: offer.id).map { $0.status == .accepted ? .taken : .asking }
         seats += Array(repeating: .taken, count: max(0, filled - seats.count))
         seats += Array(repeating: .open, count: max(0, offer.totalSeats - seats.count))
         return Array(seats.prefix(offer.totalSeats))

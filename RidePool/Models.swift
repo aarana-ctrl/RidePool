@@ -174,15 +174,6 @@ struct RideRequest: Identifiable {
     var eventId: String
     var status: RequestStatus
     var timestamp: Date
-
-    var timeAgo: String {
-        let secs = Date().timeIntervalSince(timestamp)
-        if secs < 60 { return "just now" }
-        if secs < 3600 { return "\(Int(secs / 60)) min ago" }
-        if secs < 86400 { return "\(Int(secs / 3600).counted("hour")) ago" }
-        if secs < 7 * 86400 { return "\(Int(secs / 86400).counted("day")) ago" }
-        return timestamp.formatted(date: .abbreviated, time: .omitted)
-    }
 }
 
 // MARK: - Shop Item

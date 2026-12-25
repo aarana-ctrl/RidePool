@@ -1,76 +1,84 @@
 // MyRidesView.swift – RidePool
-// Everything you're driving to or riding to, soonest first.
+// Your next ride, then the ones after it. Past rides wait behind a button.
 
 import SwiftUI
 
 struct MyRidesView: View {
     @EnvironmentObject private var state: AppState
+    @State private var showsPast = false
 
     var body: some View {
         let upcoming = state.trips.filter(\.event.isUpcoming)
+        // The big photo goes to a ride you still have, never to one that fell through.
+        let next = upcoming.first { state.plan(of: $0) != nil }
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 40) {
+                VStack(alignment: .leading, spacing: 48) {
+                    BigTitle("My rides")
                     if upcoming.isEmpty {
-                        EmptyStateView(title: "No rides coming up",
-                                       message: "Ask for a seat, or offer the empty ones in your car. You earn 10 credits for each person you drive.")
+                        EmptyStateView(title: "No rides coming up", message: "Ask for a seat, or offer the empty ones in your car.")
                     }
-                    ForEach(upcoming) { trip in
-                        NavigationLink(value: trip.event) { TripView(trip: trip) }.buttonStyle(.plain)
+                    if let next, let plan = state.plan(of: next) {
+                        NavigationLink(value: next.event) { NextRide(event: next.event, plan: plan) }.buttonStyle(.plain)
                     }
-                    if !state.pastTrips.isEmpty {
-                        VStack(alignment: .leading, spacing: 0) {
-                            SectionTitle("Past rides").padding(.bottom, 4)
-                            ForEach(state.pastTrips) { past($0) }
+                    if upcoming.count > (next == nil ? 0 : 1) {
+                        VStack(spacing: 0) {
+                            ForEach(upcoming.filter { $0.id != next?.id }) { trip in
+                                NavigationLink(value: trip.event) { EventRow(event: trip.event, status: status(trip)) }.buttonStyle(.plain)
+                            }
                         }
                     }
+                    if !state.pastTrips.isEmpty { past }
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-                .padding(.bottom, 30)
+                .padding(.horizontal, .gutter)
+                .padding(.top, 48)
+                .padding(.bottom, 48)
             }
-            .background(Color.rpGround)
+            .tabPage()
             .navigationTitle("My rides")
             .navigationDestination(for: RPEvent.self) { EventDetailView(event: $0) }
         }
     }
 
-    private func past(_ trip: AppState.Trip) -> some View {
-        EventRow(event: trip.event, detail: trip.event.date.formatted(date: .abbreviated, time: .omitted),
-                 status: .init(text: trip.request != nil ? "Rode with \(trip.offer?.driverName.firstName ?? "someone")"
-                               : "Drove \(state.riders(of: trip.offer?.id ?? "").count.counted("person", "people"))"))
+    private func status(_ trip: AppState.Trip) -> EventRow.Status? {
+        if state.plan(of: trip) != nil { return state.myStatus(for: trip.event) }
+        return .init(text: trip.offer.map { "\($0.driverName.firstName) couldn't take you" } ?? "That ride was cancelled")
+    }
+
+    private var past: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button { withAnimation(.snappy) { showsPast.toggle() } } label: {
+                HStack {
+                    Text("Past rides")
+                    Spacer()
+                    Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).rotationEffect(.degrees(showsPast ? 180 : 0))
+                }
+                .foregroundStyle(Color.rpInk3)
+                .frame(minHeight: 48)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(showsPast ? "Shown" : "Hidden")
+            if showsPast {
+                ForEach(state.pastTrips) { trip in
+                    LineRow(title: trip.event.name, detail: trip.request != nil ? "Rode with \(trip.offer?.driverName.firstName ?? "someone")"
+                            : "Drove \(state.driven(in: trip.offer).counted("person", "people"))")
+                }
+            }
+        }
     }
 }
 
-private struct TripView: View {
-    let trip: AppState.Trip
-    @EnvironmentObject private var state: AppState
-
-    private var plan: AppState.Plan? {
-        guard let offer = trip.offer else { return nil }
-        guard let request = trip.request else { return .driving(offer) }
-        switch request.status {
-        case .accepted: return .riding(offer, request)
-        case .pending:  return .asked(offer, request)
-        case .declined: return nil
-        }
-    }
+private struct NextRide: View {
+    let event: RPEvent
+    let plan: AppState.Plan
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ArtView(trip.event.art)
-                .aspectRatio(2, contentMode: .fit)
-                .clipShape(.rect(cornerRadius: 22))
-            Text(trip.event.name).font(.title2.weight(.bold)).tracking(-0.6).padding(.top, 14)
-            Text(trip.event.when).foregroundStyle(Color.rpInk2).padding(.top, 3)
-            if let plan {
-                MyRouteView(event: trip.event, plan: plan).padding(.top, 16)
-            } else {
-                let open = state.openSeats(for: trip.event.id)
-                Text(trip.offer.map { "\($0.driverName.firstName) couldn't take you" } ?? "That ride was cancelled")
-                    .fontWeight(.semibold).padding(.top, 12)
-                Text(open > 0 ? "\(open.counted("other seat")) open" : "No other seats yet").foregroundStyle(Color.rpInk3)
-            }
+            ArtView(event.art).aspectRatio(1.35, contentMode: .fit).clipShape(.rect(cornerRadius: 28))
+            Text(event.name).font(.title.weight(.bold)).tracking(-0.7).padding(.top, 28)
+            Text(event.when).foregroundStyle(Color.rpInk2).padding(.top, 8)
+            MyRouteView(event: event, plan: plan).padding(.top, 32)
         }
         .foregroundStyle(Color.rpInk)
         .multilineTextAlignment(.leading)

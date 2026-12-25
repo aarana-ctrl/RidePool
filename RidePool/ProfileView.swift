@@ -11,44 +11,41 @@ struct ProfileView: View {
         let past = state.pastTrips
         let posted = state.events.filter { $0.organizerUid == user.uid && $0.isUpcoming }
         NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 56) {
+                    VStack(alignment: .leading, spacing: 12) {
                         BigTitle(user.name)
-                        Text(verbatim: user.email).foregroundStyle(Color.rpInk3)
+                        Text(user.year.isEmpty ? user.school : "\(user.year) at \(user.school)").foregroundStyle(Color.rpInk2)
                     }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(.init(top: 12, leading: 16, bottom: 12, trailing: 16))
-                }
-                if user.isAwaitingApproval {
-                    Section {
-                        Text("You asked to post events as a \(user.requestedRole.displayName.lowercased()). Someone at your school still needs to approve it.")
+                    if user.isAwaitingApproval {
+                        Text("Your school still needs to approve you to post events.").foregroundStyle(Color.rpInk2)
                     }
-                }
-                Section {
-                    LabeledContent("School", value: user.school)
-                    LabeledContent("Year", value: user.year.isEmpty ? "Not set" : user.year)
-                    LabeledContent("Role", value: user.role.displayName)
-                    Button("Edit details") { isEditing = true }.foregroundStyle(Color.rpInk).fontWeight(.semibold)
-                }
-                Section {
-                    LabeledContent("People you've driven") {
-                        Text(past.filter { $0.request == nil }.reduce(0) { $0 + state.riders(of: $1.offer?.id ?? "").count }, format: .number)
+                    VStack(spacing: 28) {
+                        LabeledContent("People you've driven") {
+                            Text(past.filter { $0.request == nil }.reduce(0) { $0 + state.driven(in: $1.offer) }, format: .number)
+                        }
+                        LabeledContent("Rides you've taken") { Text(past.count { $0.request != nil }, format: .number) }
                     }
-                    LabeledContent("Rides you've taken") { Text(past.count { $0.request != nil }, format: .number) }
-                }
-                if !posted.isEmpty {
-                    Section("Events you posted") {
-                        ForEach(posted) { event in NavigationLink(value: event) { EventRow(event: event, detail: event.when) } }
+                    if !posted.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            SectionTitle("Events you posted")
+                            ForEach(posted) { event in
+                                NavigationLink(value: event) { LineRow(title: event.name, detail: event.when) }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        Button("Edit details") { isEditing = true }.buttonStyle(.rp(.line, wide: true))
+                        Button("Sign out") { AuthService.shared.signOut() }.buttonStyle(.rp(.quiet, wide: true))
+                        Text(verbatim: user.email).font(.footnote).foregroundStyle(Color.rpInk3).frame(maxWidth: .infinity)
                     }
                 }
-                Section { Button("Sign out") { AuthService.shared.signOut() }.foregroundStyle(Color.rpInk).fontWeight(.semibold) }
+                .padding(.horizontal, .gutter)
+                .padding(.top, 48)
+                .padding(.bottom, 48)
             }
-            .scrollContentBackground(.hidden)
-            .background(Color.rpGround)
+            .tabPage()
             .navigationTitle("You")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar(removing: .title)
             .navigationDestination(for: RPEvent.self) { EventDetailView(event: $0) }
             .sheet(isPresented: $isEditing) { EditProfileSheet(user: user) }
         }

@@ -38,30 +38,27 @@ struct CreateEventView: View {
                     .listRowBackground(Color.clear)
                 }
                 Section {
-                    TextField("Name", text: $name, prompt: .hint("Name")).focused($field, equals: .name).submitLabel(.next).onSubmit { field = .place }
-                    TextField("Place", text: $place, prompt: .hint("Place")).focused($field, equals: .place).submitLabel(.done)
+                    TextField("Name", text: $name, prompt: .hint("Name")).autocorrectionDisabled().focused($field, equals: .name).submitLabel(.next).onSubmit { field = .place }
+                    TextField("Place", text: $place, prompt: .hint("Place")).autocorrectionDisabled().focused($field, equals: .place).submitLabel(.done)
                     DatePicker("Starts", selection: $date, in: Date()...)
                 }
                 Section("What should people know?") {
                     TextField("Details", text: $about, prompt: .hint("Details"), axis: .vertical).lineLimit(3...8)
                 }
                 Section {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+                    Menu {
                         ForEach(RPEvent.allTags, id: \.self) { tag in
-                            let isOn = tags.contains(tag)
-                            Button { tags.formSymmetricDifference([tag]) } label: {
-                                Text(tag).font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity, minHeight: 40)
-                                    .foregroundStyle(isOn ? Color.rpGround : .rpInk)
-                                    .background(isOn ? Color.rpInk : .rpRaised, in: .capsule)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(isOn ? .isSelected : [])
+                            Toggle(tag, isOn: Binding { tags.contains(tag) } set: { if $0 { tags.insert(tag) } else { tags.remove(tag) } })
                         }
+                    } label: {
+                        LabeledContent("Kind of event") { Text(tags.isEmpty ? "Choose" : orderedTags.formatted()).foregroundStyle(Color.rpInk3) }
+                            .foregroundStyle(Color.rpInk).multilineTextAlignment(.leading)
                     }
-                    .padding(.vertical, 4)
-                } header: { Text("Kind of event") } footer: { Text("The photo follows the name and kind.") }
+                    .menuActionDismissBehavior(.disabled)
+                }
             }
+            .environment(\.defaultMinListRowHeight, 56)
+            .listSectionSpacing(28)
             .scrollContentBackground(.hidden)
             .foregroundStyle(Color.rpInk)
             .background(Color.rpGround)
