@@ -69,6 +69,7 @@ During sign-up, every user picks one of three roles:
 ```
 RidePool/
 ├── RidePoolApp.swift       # App entry point, Firebase setup, auth gate
+├── Demo.swift              # Local testing against the demo on your Mac
 ├── AuthService.swift       # Firebase Auth + Firestore wrapper, email validation
 ├── AppState.swift          # Global state (events, offers, requests, credits)
 ├── Models.swift            # Data models: RPUser, RPEvent, RideOffer, RideRequest, ShopItem
@@ -92,6 +93,18 @@ RidePool/
 
 ---
 
+## Testing with the demo
+
+The demo is a made-up school that runs only on your Mac, with six test accounts. It never touches the live project.
+
+1. In the `web` folder, start the demo and leave it running (needs Node and Java):
+   `npx firebase-tools@16.0.1 emulators:exec --project project-ridepool --only auth,firestore "node dev/start.mjs"`
+2. In Xcode, pick the **RidePool Demo** scheme and run it on a simulator, or on an iPhone plugged in with a cable.
+3. On an iPhone, tap **Allow** when it asks to find devices on local networks.
+
+The test accounts are at the top of the sign-in screen. The plain **RidePool** scheme uses the live project, so they don't appear there.
+
+---
 
 ## Photos
 

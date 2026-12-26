@@ -43,6 +43,10 @@ struct LoginView: View {
             }
             Text("Get a ride to the next thing at school").font(.largeTitle.weight(.bold)).tracking(-0.8)
 
+            #if DEBUG
+            if Demo.isOn { TestAccountsView() }
+            #endif
+
             LabeledField(label: "School email", isFocused: focused == .email) {
                 TextField("", text: $email)
                     .keyboardType(.emailAddress)
@@ -85,10 +89,6 @@ struct LoginView: View {
                 Button("Create an account") { auth.errorMessage = nil; showSignUp = true }
             }
             .font(.subheadline.weight(.semibold))
-
-            #if DEBUG
-            TestAccountsView()
-            #endif
         }
     }
 
@@ -133,16 +133,17 @@ private struct TrailsView: View {
 }
 
 #if DEBUG
-/// Local testing only: with -useEmulator, sign in as any of the demo people from
+/// Local testing only (see Demo.swift): sign in as any of the demo people from
 /// web/dev/accounts.json with one tap.
 private struct TestAccountsView: View {
-    private struct Demo: Decodable {
+    private struct People: Decodable {
         struct Account: Decodable { let name, email, about: String }
         let password: String
         let accounts: [Account]
     }
     @EnvironmentObject private var auth: AuthService
-    @State private var demo: Demo?
+    @State private var demo: People?
+    @State private var isMissing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -162,13 +163,23 @@ private struct TestAccountsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            } else if isMissing {
+                Text("Looking for the demo on your Mac. Check that it's running and the cable is plugged in.")
+                    .font(.subheadline).foregroundStyle(Color.rpInk3)
             }
         }
         .task {
-            guard ProcessInfo.processInfo.arguments.contains("-useEmulator"),
-                  let (data, _) = try? await URLSession.shared.data(from: URL(string: "http://localhost:5173/dev/accounts.json")!)
-            else { return }
-            demo = try? JSONDecoder().decode(Demo.self, from: data)
+            // Keeps trying, so the list appears once the demo is started or the
+            // person allows the app to use the local network.
+            guard let url = Demo.accountsURL else { return }
+            while demo == nil, !Task.isCancelled {
+                let request = URLRequest(url: url, timeoutInterval: 5)
+                if let (data, _) = try? await URLSession.shared.data(for: request) {
+                    demo = try? JSONDecoder().decode(People.self, from: data)
+                }
+                isMissing = demo == nil
+                if isMissing { try? await Task.sleep(for: .seconds(2)) }
+            }
         }
     }
 }

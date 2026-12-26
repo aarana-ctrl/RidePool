@@ -111,6 +111,7 @@
 				250EB1352F75F8AE00830CC2 /* Sources */,
 				250EB1362F75F8AE00830CC2 /* Frameworks */,
 				250EB1372F75F8AE00830CC2 /* Resources */,
+				250EB1F02F75F8AE00830CC2 /* Save this Mac's name for the demo */,
 			);
 			buildRules = (
 			);
@@ -246,6 +247,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		250EB1F02F75F8AE00830CC2 /* Save this Mac's name for the demo */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Save this Mac's name for the demo";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/DemoHost.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Debug only: lets an iPhone find the demo on this Mac (see Demo.swift).\nif [ \"$CONFIGURATION\" = Debug ]; then\n  echo \"$(scutil --get LocalHostName).local\" > \"$SCRIPT_OUTPUT_FILE_0\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		250EB1352F75F8AE00830CC2 /* Sources */ = {
@@ -415,6 +435,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "RidePool-Info.plist";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Finds the RidePool demo running on your Mac.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

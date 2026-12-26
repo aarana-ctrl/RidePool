@@ -1,9 +1,7 @@
 // RidePoolApp.swift – RidePool
 
 import SwiftUI
-import FirebaseAuth
 import FirebaseCore
-import FirebaseFirestore
 import GoogleSignIn
 
 @main
@@ -14,17 +12,7 @@ struct RidePoolApp: App {
     init() {
         FirebaseApp.configure()
         #if DEBUG
-        // Launch with -useEmulator to test against the local Firebase emulators
-        // (ports from web/firebase.json) instead of the live project.
-        if ProcessInfo.processInfo.arguments.contains("-useEmulator") {
-            Auth.auth().useEmulator(withHost: "localhost", port: 9099)
-            try? Auth.auth().signOut()   // the test accounts are recreated with each demo
-            let settings = Firestore.firestore().settings
-            settings.host = "127.0.0.1:8085"
-            settings.isSSLEnabled = false
-            settings.cacheSettings = MemoryCacheSettings()
-            Firestore.firestore().settings = settings
-        }
+        if Demo.isOn { Demo.connect() }
         #endif
     }
 
